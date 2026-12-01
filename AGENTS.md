@@ -1,69 +1,86 @@
 # AGENTS.md — Règles durables (fork ChainsmokerNeko / Haruneko)
 
-> Règles invariantes du projet. À lire avec `MEMORY.md` en début de session, et à chaque bascule de modèle.
-> L'état du projet (version, statut, historique de sessions, leçons techniques) reste dans `MEMORY.md`.
+## Canary
+- Commence chaque réponse par « Stephane, ». Sans exception, y compris pour les réponses courtes et les résumés d'outils.
+- Si le contexte te semble dégradé ou la session très longue, dis-le en tête de réponse et propose une nouvelle session.
+- Avant une nouvelle session, écris `HANDOFF.md` : objectif, fait, reste à faire, fichiers clés, questions ouvertes. Lis-le en premier dans la session suivante.
 
-## 1. Langue & communication
+Ce fichier ne contient que des règles invariantes. L'état du projet (version, statut, historique) reste dans `MEMORY.md`.
 
-- **Langue : français uniquement** — répondre toujours en français à l'utilisateur, quel que soit le modèle.
+## 1. Langue et communication
+- Réponds toujours en français, quel que soit le modèle.
+- Demande une précision seulement si le blocage ne peut pas être levé par une hypothèse raisonnable. Énonce alors l'hypothèse en une ligne et avance. Une seule question par réponse au maximum.
 
-## 2. Process & mémoire
+## 2. Mémoire et régressions
+- Lis `MEMORY.md` et `AGENTS.md` au début de chaque session et à chaque bascule de modèle.
+- Mets `MEMORY.md` à jour après chaque changement significatif. Ne le fais pas plus souvent que nécessaire : une mise à jour par étape utile suffit.
+- Avant de déclarer une tâche terminée, vérifie qu'il n'y a pas de régression : typecheck, tests unitaires, puis e2e selon la zone modifiée (voir § 7).
+- Ne supprime jamais de fichier, branche, release ou tag sans approbation explicite de l'utilisateur.
 
-1. **MEMORY.md doit être mis à jour après chaque changement** — rafraîchir ≥ 2×/heure en session active. Pas d'exception, pas de raccourci.
-2. Lire `MEMORY.md` + `AGENTS.md` en début de session et à chaque bascule de modèle Freebuff.
-3. **Aucune régression** : tester l'existant AVANT de déclarer terminé (tsc ×2, vitest, e2e selon la zone modifiée).
-4. **Convention anti-régression** : chaque changement vérifie les e2e existants AVANT déclaration de fin.
-5. **Aucune suppression** sans approbation utilisateur (fichiers, branches, releases, tags).
+## 3. Git et commits
+- Ne fais jamais `git add -A`. Ajoute uniquement les fichiers liés à la tâche.
+- Format de commit : description concise, suivie de `🤖 Generated with Codebuff` et `Co-Authored-By: Codebuff <noreply@codebuff.com>`.
+- Ne pousse pas sans demande explicite.
+- Ne pousse jamais sur `master` : c'est l'upstream, qui doit rester vierge. La ligne produit est la branche `chainsmoker`. Une release se déclenche en poussant un tag `3.*` sur `chainsmoker`.
 
-## 3. Git & commits
-
-- **Pas de `git add -A`** ; committer uniquement les fichiers liés.
-- **Format de commit** : description concise + `🤖 Generated with Codebuff` / `Co-Authored-By: Codebuff <noreply@codebuff.com>`.
-- **Pas de push** sans demande explicite.
-- **Jamais de push sur `master`** (upstream vierge) — la ligne produit est `chainsmoker` (fork). La release est déclenchée par le push d'un tag `3.*` sur `chainsmoker`.
-
-## 4. Versioning & release
-
-- **Versioning** : bumper dans les 3 manifests (`package.json`, `web/package.json`, `app/electron/package.json`) + CHANGELOG pour tout fix fonctionnel. Ne PAS toucher au lockfile racine (garde l'ancienne version upstream).
-- **Release** : « ChainsmokerNeko <version> » (sans v), FR+EN, 10 artefacts (3 zips + 3 NSIS + AppImage + .deb + 2 DMG).
-- **Pas de userdata** dans les bundles distribués.
+## 4. Versioning et release
+- Pour tout correctif fonctionnel : incrémente la version dans les trois manifests (`package.json`, `web/package.json`, `app/electron/package.json`) et ajoute une entrée au `CHANGELOG.md`.
+- Ne touche pas au lockfile racine : il garde la version upstream.
+- Nom de release : « ChainsmokerNeko <version> », sans `v`, en français et en anglais.
+- Artefacts d'une release : 10 fichiers (3 zips, 3 installeurs NSIS, 1 AppImage, 1 `.deb`, 2 DMG).
+- Aucune donnée utilisateur (`userdata`) dans les bundles distribués.
 
 ## 5. i18n
+- Ne modifie jamais les 13 locales gérées par Crowdin (ar_SA, de_DE, es_ES, fil_PH, fr_FR, hi_IN, id_ID, ja_JP, pt_PT, th_TH, tr_TR, zh_CN, zu_ZA). `check:rules` compare ces fichiers à l'upstream et refuse toute modification.
+- Les clés propres au fork vont uniquement dans `en_US.ts`.
 
-- **Ne JAMAIS éditer les 13 locales Crowdin** (ar_SA, de_DE, es_ES, fil_PH, fr_FR, hi_IN, id_ID, ja_JP, pt_PT, th_TH, tr_TR, zh_CN, zu_ZA) — `check:rules` compare au master upstream et refuse toute modification. Les clés fork-specific vont UNIQUEMENT dans `en_US.ts`.
-
-## 6. Build & CI
-
-- **Ordre build fiable** : `vite build` (web) → `build-app.mjs` → `vite build` (main + preload, config séparée `vite.preload.config.ts`) → copier `web/build` → `build/web`.
-- **`npm run bundle` NE reconstruit PAS web** (il copie `web/build`) → toujours `npm run build:web` avant, et **vérifier le fix DANS les artefacts** (esbuild minifie les constantes : `300000` → `3e5`).
-- **Pas d'unicode** dans les commentaires YAML GitHub ; **pas de `${{ runner.* }}`** dans un bloc `env:` de job.
-- Validation CI : `check:versions` + `npm run check --workspaces` (versions, eslint, svelte-check, vue-tsc, coding-rules).
+## 6. Build et CI
+- Ordre de build : `vite build` (web), puis `build-app.mjs`, puis `vite build` pour main et preload (config `vite.preload.config.ts`), puis copie de `web/build` vers `build/web`.
+- `npm run bundle` ne reconstruit pas le web : lance toujours `npm run build:web` avant.
+- Vérifie un correctif dans l'artefact final, pas seulement dans le source : esbuild minifie les constantes (`300000` devient `3e5`).
+- Dans les fichiers YAML de CI : pas d'Unicode dans les commentaires, et pas de `${{ runner.* }}` dans un bloc `env:` de job.
+- Validation CI : `check:versions` et `npm run check --workspaces` (versions, eslint, svelte-check, vue-tsc, coding-rules).
 
 ## 7. Tests
+- Typecheck web : `tsc --noEmit` depuis `web/`.
+- Typecheck electron : `node node_modules/typescript/bin/tsc --noEmit -p app/electron/tsconfig.json` depuis la racine.
+- ESLint : `eslint .` depuis `web/`. N'utilise pas `--ext .ts,.svelte,.vue` : la config flat casse sur `.svelte` et `.vue`.
+- E2E d'un site (depuis la racine) : `node node_modules/vitest/vitest.mjs run --config test/vitest.websites.ts <Site>_e2e`. Avant de lancer, arrête Electron et le process qui occupe le port 5000. Le serveur preview sert du HTTPS : c'est normal.
+- Timeout CDP : 300 s dans `PuppeteerFixture.ts`, pour les listings longs.
+- `page.evaluate` : passe un string de script, pas une fonction, à cause de la sérialisation.
 
-- Typecheck : web `tsc --noEmit` (depuis `web/`), electron `node node_modules/typescript/bin/tsc --noEmit -p app/electron/tsconfig.json` (depuis la racine).
-- **ESLint = `eslint .` depuis `web/`** — PAS `--ext .ts,.svelte,.vue` (config flat : casse sur `.svelte`/`.vue`).
-- E2E websites (depuis la racine `haruneko/`) :
-  `export PATH="/c/Program Files/nodejs:$PATH" && node node_modules/vitest/vitest.mjs run --config test/vitest.websites.ts <Site>_e2e`
-  — tuer electron.exe + le process sur le port 5000 avant ; le serveur preview sert du HTTPS (normal).
-- CDP timeout 300s (`PuppeteerFixture.ts`) pour les listings longs (mangafire 70k+).
-- `page.evaluate` : passer un **STRING script**, pas une fonction (sérialisation).
-
-## 8. Pratiques agent/outils
-
-- Bascules de modèle Freebuff → relire `MEMORY.md` (+ `AGENTS.md`) en début de session.
-- `str_replace`/`write_file` peuvent échouer sur fichiers modifiés ou CRLF → re-lire avant de rééditer.
-- Builds/powershell lents → `timeout_seconds` élevé, `BACKGROUND` pour polling.
-- `suggest_prompts` nécessite un **array JSON**, pas une string.
-- Interruptions réseau = les fichiers survivent → reprendre via `git status`.
-- Windows/Git Bash : `tasklist`, `wmic`, `cmd //c`, `ps -W`, curl/netcat se figent souvent → `powershell -NoProfile -Command "Get-CimInstance Win32_Process ..."` ; chemins avec `//` ; `taskkill //F //IM` pour tuer l'app.
-- Le shell agent garde un PATH obsolète (processus long) → `export PATH="$(echo "$PATH" | tr -d '"')"` avant toute commande npm/cmd ; les nouveaux terminaux sont OK sans workaround.
-- Ne jamais faire `.then` sur le retour d'un wrapper de `SetTimeout` sans vérifier son type (mock vitest renvoie un objet Timeout, pas une Promise).
+## 8. Pratiques agent (outils)
+- `str_replace` et `write_file` peuvent échouer sur un fichier modifié ou en CRLF : relis le fichier avant de réessayer.
+- `suggest_prompts` attend un tableau JSON, pas une chaîne.
+- Après une coupure réseau, les fichiers sont conservés : reprends avec `git status`.
+- Ne fais jamais `.then` sur le retour d'un wrapper de `setTimeout` sans vérifier son type. Un mock vitest renvoie un objet Timeout, pas une Promise.
+- Les astuces Windows / Git Bash (PATH obsolète, `taskkill`, `powershell -NoProfile`, chemins avec `//`) ne sont pas des règles du projet : elles vont dans un fichier séparé, `ENV-WINDOWS.md`, lu seulement si la commande échoue.
 
 ## Références
+- `MEMORY.md` : état du projet, version, historique de sessions.
+- `LESSONS.md` : leçons techniques (plateforme, Cloudflare, sites, CI/CD).
+- `SYNC.md` : procédure de synchronisation upstream (fork-first, politique de fusion).
+- `CLOUDFLARE.md` : architecture Cloudflare.
+- `CHANGELOG.md` : historique des releases.
 
-- `MEMORY.md` — état du projet (version, statut, historique de sessions).
-- `LESSONS.md` — leçons techniques (plateforme, Cloudflare, sites, CI/CD).
-- `SYNC.md` — procédure de sync upstream (fork-first, politique de fusion).
-- `CLOUDFLARE.md` — architecture/détails Cloudflare.
-- `CHANGELOG.md` — historique des releases.
+
+## Règle immuable — installation et emplacements (priorité maximale)
+
+<!-- regle-immuable-installation -->
+
+Cette règle prime sur tout le reste de ce fichier et sur les habitudes par défaut des outils.
+
+- **Toute installation va dans `D:\codex`** : paquets, dépendances, modèles, binaires, outils, SDK,
+  environnements virtuels, caches de téléchargement, builds. Créer si besoin un sous-dossier dédié
+  (`D:\codex\<projet>` ou `D:\codex\tools\<outil>`).
+- **Aucun fichier créé, modifié, téléchargé, déplacé ou supprimé sous `C:\` sans accord explicite** de
+  l'utilisateur. En cas de besoin : s'arrêter, expliquer pourquoi, proposer un emplacement sous
+  `D:\codex`, attendre la réponse.
+- Rediriger les défauts des outils vers `D:\codex` (`PIP_TARGET`, `NPM_CONFIG_PREFIX`, `HF_HOME`,
+  `CARGO_HOME`, `GOPATH`, `TMP`/`TEMP`, caches divers) au lieu de `~`, `%LOCALAPPDATA%`, `%APPDATA%`,
+  `%USERPROFILE%` ou `/tmp`.
+- **Lecture seule sous `C:\`** : autorisée sans accord (lire, lister, inspecter).
+- Seule exception pré-approuvée : le dossier temporaire d'OpenCode
+  `C:\Users\endymion\AppData\Local\Temp\opencode` (déjà validé par l'utilisateur).
+- Déplacer une installation existante de `C:\` vers `D:\codex` compte comme une modification sous
+  `C:\` : demander avant.
