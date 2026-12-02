@@ -5,6 +5,48 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.34] - 2026-12-01
+
+### Added
+
+- **Targeted upstream synchronisation** (133 commits, 1 November to 1 December 2026): connector fixes, new sites, a reworked pseudo-random generator and a hardened fetch recovery layer.
+- **New connectors**: AlphaManga, EShadow, GoodToon, KaktusToon, MangaGoku, Okuscans, OtakuAngel, RenaScans, ToonGrab and YaoiMe, plus the KodanshaBase and AlphaViewer templates.
+- **Connectors that were present but not registered** are now exposed: DoujinLC, EcchiDoujin, GodDoujin, LeerManhwas, MangaNeko, NetTruyenGG, RinkoComics and ToonJai.
+
+### Fixed
+
+- **Explicit 429 error**: a rate-limited response now raises a dedicated message instead of a generic failure (upstream 265916d5).
+- **Window script stability**: an error during anti-scraping classification now clears the timer, closes the window and rejects the request instead of leaving the promise pending until the timeout; the interactive timeout awaits the actual window close (upstream 280a6cf7).
+- **Pseudo-random generator**: XorShift32, Mulberry32, LCG and a configurable Fisher-Yates replace the scattered implementations, with tests (upstream 1bfaa261, f4924c4e, 3dfe9039, 950f8de9, 3dc13288, 363b5ce8, 24e55e21).
+- **XOR** replaces DecryptXOR in Crypto.ts (upstream 85526725), connectors updated.
+- **Connector fixes taken over**: NicoManga, NocturneSummer, BakaMh, OreManga, AnimeSama, AsuraScans, BigSolo, DuaLeoTruyen (V6/V8), MangaTR, YupMangas, ArabsHentai, XXXYaoi, RinkoComics, MangaWorld, Mangakakalot, MangaBall, Shinigami, CGBum, NexusScans, MangaDenizi, DoujinDesu, HanamiHeaven, MHScans, MistScans, OniSaga, SoraRaw, CoolMic, CosmicScansID, CapibaraTraductor, MangaDex (user agent and refactor), Piccoma (WASM removal), Alphapolis (AlphaViewer template) and MangasBrasuka (page decryption).
+- **Fleur Blanche Squads**: domain updated to squadxfbs.com (upstream cb51eca4).
+- **Grouple: pages without mirrors**: the decorator read page.Parameters.Mirrors without a guard; Onisaga's Next.js reader creates pages without parameters, which raised "Cannot read properties of undefined (reading 'Mirrors')" and failed the whole page download. Both accesses (mirrors and Referer) are now tolerant.
+- **e2e fixtures realigned on the live sites**: MangaTilkisi serves its series under /seri/ (not /manga/), Onisaga renamed two titles.
+
+### Changed
+
+- **Sites removed upstream but kept**: ComickFan, ComicsValley, FavComic, HarmonyScan, HentaiVN, LELScan, Mangazure, ManhwaNex, WebtoonScan, WitchScans, RuyaMangaNet, ReadComicOnline and DomalFansub remain registered.
+- **MangaGoku** added alongside Mangakakalot, matching the upstream registry.
+- **Sites whose fork version is kept**: Comix, MangaFire, ScanManga, ReadComicsOnline, JapScan, CatharsisWorld and TempleScan (fork-specific fixes and guards).
+- **Fork challenge hooks** re-applied to Alphapolis, MangaLink, MangaTilkisi, MangaTR, MangaTube, RainDropFansub and TruyenQQ; RequiresVisibleBrowserWindow kept on the four affected sites.
+- **Crowdin locales** realigned on upstream; fork-specific keys stay in en_US.ts.
+- **Dependencies and lockfile unchanged**: upstream bumps are not taken over.
+
+### Validation
+
+- Green checks: versions (3.0.34), TypeScript web/Electron/NW, ESLint, svelte-check (0 errors, 0 warnings), vue-tsc, coding rules.
+- Web unit suite: 2464 passed, 5 skipped, 1 todo.
+- Web build (vite) succeeded.
+- **Real e2e runs** (Electron + preview server, live sites): MangaDex 5/5 (proof-of-work challenge passed), AlphaManga 5/5, RinkoComics, DoujinLC, EShadow, ToonGrab and Alphapolis green, Onisaga 10/10, MangaTilkisi 2/2, CatharsisWorld initialised, SamuraiScan 5/5 (a site removed upstream and kept by the fork, real images retrieved). This run set is the one of the final tree, Grouple guard included.
+- **Unit coverage for connectors blocked in e2e**: TruyenQQ now has TruyenQQ_test.ts (re-applied challenge hook and connector identity); JapScan stays covered by JapScan_test.ts and JapScan.Extract_test.ts (48 tests).
+- **e2e blocked by the environment**: JapScan (interactive Cloudflare challenge on reader pages; connector files identical to 3.0.33, JapScan unit tests 48/48 green), TruyenQQ (managed Turnstile that cannot resolve without human interaction; initialisation succeeded), DomalFansub (dead domain, SSL error).
+## [3.0.33] - 2026-11-11
+
+### Fixed
+
+- **JapScan**: the challenge policy is centralised so detection and recovery share the same hosts; both treatments stay separate.
+
 ## [3.0.32] - 2026-11-02
 
 ### Added

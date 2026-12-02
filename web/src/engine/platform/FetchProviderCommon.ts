@@ -492,6 +492,9 @@ export abstract class FetchProvider {
         if (response.status === 403) {
             throw new Exception(R.FetchProvider_Fetch_Forbidden, response.url);
         }
+        if (response.status === 429) {
+            throw new Exception(R.FetchProvider_Fetch_TooManyRequests);
+        }
     }
 
     /**
@@ -1520,8 +1523,8 @@ export abstract class FetchProvider {
                     switch (redirect) {
                         case FetchRedirection.Interactive:
                             ClearTimeout(cancellation);
-                            cancellation = await SetTimeout(() => {
-                                destroy('interactive timeout (150s)');
+                            cancellation = await SetTimeout(async () => {
+                                await destroy('interactive timeout (150s)');
                                 reject(new Exception(R.FetchProvider_FetchWindow_TimeoutError));
                             }, 150_000);
                             await win.Show();
@@ -1536,7 +1539,9 @@ export abstract class FetchProvider {
                             resolve(result);
                     }
                 } catch (error) {
+                    ClearTimeout(await cancellation);
                     await destroy(`classification failed: ${error?.message ?? error}`);
+                    reject(error);
                 }
             });
 

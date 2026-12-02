@@ -3,6 +3,43 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.34] - 2026-12-01
+
+### Ajouté
+
+- **Synchronisation amont ciblée** (133 commits, du 1er novembre au 1er décembre 2026) : correctifs de connecteurs, nouveaux sites, refonte du générateur pseudo-aléatoire et de la couche de récupération.
+- **Nouveaux connecteurs** : AlphaManga, EShadow, GoodToon, KaktusToon, MangaGoku, Okuscans, OtakuAngel, RenaScans, ToonGrab et YaoiMe, plus les gabarits KodanshaBase et AlphaViewer.
+- **Connecteurs déjà présents mais non déclarés** désormais exposés : DoujinLC, EcchiDoujin, GodDoujin, LeerManhwas, MangaNeko, NetTruyenGG, RinkoComics et ToonJai.
+
+### Fix
+
+- **Erreur 429 explicite** : une réponse « trop de requêtes » lève désormais un message dédié au lieu de remonter un échec générique (amont 265916d5).
+- **Stabilité des scripts de fenêtre** : une erreur pendant la classification anti-scraping nettoie le minuteur, ferme la fenêtre et rejette la requête au lieu de laisser la promesse en suspens jusqu'au délai ; le délai interactif attend la fermeture effective (amont 280a6cf7).
+- **Générateur pseudo-aléatoire** : XorShift32, Mulberry32, LCG et un Fisher-Yates paramétrable remplacent les implémentations dispersées, avec leurs tests (amont 1bfaa261, f4924c4e, 3dfe9039, 950f8de9, 3dc13288, 363b5ce8, 24e55e21).
+- **XOR** remplace DecryptXOR dans Crypto.ts (amont 85526725), connecteurs mis à jour.
+- **Correctifs de connecteurs repris** : NicoManga, NocturneSummer, BakaMh, OreManga, AnimeSama, AsuraScans, BigSolo, DuaLeoTruyen (V6/V8), MangaTR, YupMangas, ArabsHentai, XXXYaoi, RinkoComics, MangaWorld, Mangakakalot, MangaBall, Shinigami, CGBum, NexusScans, MangaDenizi, DoujinDesu, HanamiHeaven, MHScans, MistScans, OniSaga, SoraRaw, CoolMic, CosmicScansID, CapibaraTraductor, MangaDex (agent utilisateur et refactor), Piccoma (suppression du WASM), Alphapolis (gabarit AlphaViewer) et MangasBrasuka (déchiffrement des pages).
+- **Fleur Blanche Squads** : domaine mis à jour vers squadxfbs.com (amont cb51eca4).
+- **Grouple : pages sans miroirs** : le décorateur lisait page.Parameters.Mirrors sans garde ; le lecteur Next.js d'Onisaga crée des pages sans paramètres, ce qui levait « Cannot read properties of undefined (reading 'Mirrors') » et faisait échouer tout le téléchargement de la page. Les deux accès (miroirs et Referer) sont désormais tolérants.
+- **Fixtures e2e réalignées sur les sites vivants** : MangaTilkisi sert ses séries sous /seri/ (et non /manga/), Onisaga a renommé deux titres.
+
+### Modifié
+
+- **Sites retirés par l'amont et conservés** : ComickFan, ComicsValley, FavComic, HarmonyScan, HentaiVN, LELScan, Mangazure, ManhwaNex, WebtoonScan, WitchScans, RuyaMangaNet, ReadComicOnline et DomalFansub restent déclarés.
+- **MangaGoku** ajouté à côté de Mangakakalot, conformément au registre amont.
+- **Sites dont la version fork est conservée** : Comix, MangaFire, ScanManga, ReadComicsOnline, JapScan, CatharsisWorld et TempleScan (correctifs et garde-fous propres au fork).
+- **Hooks de challenge du fork** réappliqués sur Alphapolis, MangaLink, MangaTilkisi, MangaTR, MangaTube, RainDropFansub et TruyenQQ ; RequiresVisibleBrowserWindow conservé sur les quatre sites concernés.
+- **Locales Crowdin** réalignées sur l'amont ; les clés propres au fork restent dans en_US.ts.
+- **Dépendances et lockfile inchangés** : les bumps amont ne sont pas repris.
+
+### Validation
+
+- Contrôles verts : versions (3.0.34), TypeScript web/Electron/NW, ESLint, svelte-check (0 erreur, 0 avertissement), vue-tsc, règles de codage.
+- Suite unitaire web : 2464 réussis, 5 ignorés, 1 todo.
+- Build web (vite) réussi.
+- **e2e réels** (Electron + serveur preview, sites vivants) : MangaDex 5/5 (défi proof-of-work franchi), AlphaManga 5/5, RinkoComics, DoujinLC, EShadow, ToonGrab et Alphapolis verts, Onisaga 10/10, MangaTilkisi 2/2, CatharsisWorld initialisé, SamuraiScan 5/5 (site supprimé par l'amont et conservé par le fork, images réelles récupérées). Ce jeu de runs est celui de l'arbre final, correctif Grouple inclus.
+- **Couverture unitaire des connecteurs bloqués en e2e** : TruyenQQ dispose désormais de TruyenQQ_test.ts (hook de challenge réappliqué + identité du connecteur) ; JapScan reste couvert par JapScan_test.ts et JapScan.Extract_test.ts (48 tests).
+- **e2e bloqués par l'environnement** : JapScan (défi Cloudflare interactif sur les pages de lecture ; fichiers du connecteur identiques à la 3.0.33, tests unitaires JapScan 48/48 verts), TruyenQQ (Turnstile managé non résoluble sans intervention humaine ; initialisation réussie), DomalFansub (domaine mort, erreur SSL).
+
 ## [3.0.33] - 2026-11-11
 
 ### Fix

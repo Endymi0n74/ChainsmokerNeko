@@ -350,6 +350,7 @@ export enum EngineResourceKey {
     FetchProvider_FetchWindow_AlertCaptcha = 'FetchProvider_FetchWindow_AlertCaptcha',
     FetchProvider_Fetch_CloudFlareChallenge = 'FetchProvider_Fetch_CloudFlareChallenge',
     FetchProvider_Fetch_VercelChallenge = 'FetchProvider_Fetch_VercelChallenge',
+    FetchProvider_Fetch_TooManyRequests = 'FetchProvider_Fetch_TooManyRequests',
     FetchProvider_Fetch_Forbidden = 'FetchProvider_Fetch_Forbidden',
     FetchProvider_FetchWindow_UnsupportedEnvironmentError = 'FetchProvider_FetchWindow_UnsupportedEnvironmentError',
 

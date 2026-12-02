@@ -172,6 +172,13 @@ git push fork chainsmoker
   platform/IPC + 31 fichiers restaurés. Les suivantes sont bien plus légères
   (2 conflits pour `850e9ffcd..5969582ef` ; **0 conflit + 3 restaurations**
   `MangasScans.*` pour `5969582ef..a155548b1`).
+- **Reprise ciblée (sans merge)** : `check:rules` compare les 13 locales Crowdin à
+  l'amont ; après une reprise partielle il faut donc prendre les locales amont telles
+  quelles, sinon la règle échoue. Et un import en bloc de `web/src/engine/websites`
+  doit conserver la liste des fichiers fork (`AddForkChallengeHandling`,
+  `RequiresVisibleBrowserWindow`, `_index.ts`, `Comix`, `MangaFire`, `ScanManga`,
+  `ReadComicsOnline`, `JapScan`, `CatharsisWorld`, `TempleScan`), sinon régression
+  silencieuse de la couche Cloudflare.
 - push-ci.yml rouge à « Install NPM Packages » (npm ci) = lockfile désynchronisé par
   les bumps de dépendances absorbés à la fusion → étape 3.5
   (`npm install --package-lock-only`), jamais un `package-lock.json` restauré à la main.

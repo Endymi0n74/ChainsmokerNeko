@@ -6,6 +6,8 @@ import { FetchJSON, FetchWindowScript } from '../platform/FetchProvider';
 import { AddAntiScrapingDetection, FetchRedirection } from '../platform/AntiScrapingDetection';
 import { AddForkChallengeHandling } from '../platform/ChallengeReload';
 
+AddForkChallengeHandling(/^https:\/\/manga-tube\.me/);
+
 type APIResult<T> = {
     success: boolean;
     data: T;
@@ -44,7 +46,6 @@ AddAntiScrapingDetection(async (invoke) => {
     const result = await invoke<boolean>(`window.__challange ? true : false;`);
     return result ? FetchRedirection.Automatic : undefined;
 }, /-^https:\/\/manga-tube\.me/);
-AddForkChallengeHandling(/^https:\/\/manga-tube\.me/);
 
 @Common.ImageAjax()
 export default class extends DecoratableMangaScraper {

@@ -7,12 +7,12 @@ new TestFixture({
     },
     container: {
         url: 'https://www.tilkiscans.com/seri/yasakli-yuce-buyucunun-reenkarnasyonu/',
-        id: JSON.stringify({ post: '210', slug: '/manga/yasakli-yuce-buyucunun-reenkarnasyonu/' }),
+        id: JSON.stringify({ post: '210', slug: '/seri/yasakli-yuce-buyucunun-reenkarnasyonu/' }),
         title: 'Yasaklı Yüce Büyücünün Reenkarnasyonu'
     },
     /*  Captcha on chapter
     child: {
-        id: '/manga/yasakli-yuce-buyucunun-reenkarnasyonu/bolum-66/',
+        id: '/seri/yasakli-yuce-buyucunun-reenkarnasyonu/bolum-66/',
         title: 'Bölüm 66'
     },
     entry: {

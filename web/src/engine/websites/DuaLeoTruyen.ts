@@ -1,10 +1,26 @@
 import { Tags } from '../Tags';
 import icon from './DuaLeoTruyen.webp';
-import { FetchCSS, FetchWindowScript } from '../platform/FetchProvider';
+import { FetchHTML, FetchWindowScript } from '../platform/FetchProvider';
 import { type Chapter, DecoratableMangaScraper, Page } from '../providers/MangaPlugin';
 import * as Common from './decorators/Common';
-import { GetBytesFromBase64, GetBytesFromURLBase64, GetBytesFromUTF8, GetHexFromBytes, GetUTF8FromBytes } from '../BufferEncoder';
-import { DecryptXOR } from '../Crypto';
+import { GetBytesFromHex, GetBytesFromURLBase64, GetHexFromBytes, GetUTF8FromBytes } from '../BufferEncoder';
+import { XOR } from '../Crypto';
+import { LCG } from '../Random';
+
+type PagesConfig = {
+    a: string; // image/canvas attribute
+    b: string; // image/canvas attribute
+    c: number; // increment for LCG
+    cc: string; // canvas classes
+    ci: string; // image classes
+    e: string; // image attribute
+    h: string[]; // CDN hosts
+    k: string; // hex string => HMAC key
+    m: number; // Multiplicator for LCG
+    p: string; // random version prefix for image name
+    t: string[]; //canvas tokens
+    x: number; //seed mask
+};
 
 @Common.MangaCSS(/^{origin}\/truyen-tranh\/[^/]+$/, 'ol.breadcrumb li:last-of-type')
 @Common.MangasMultiPageCSS<HTMLAnchorElement>('div.li_truyen > a:has(img)', Common.PatternLinkGenerator('/truyen-hoan-thanh?page={page}'), 0, anchor => ({
@@ -16,7 +32,7 @@ import { DecryptXOR } from '../Crypto';
 export default class extends DecoratableMangaScraper {
 
     public constructor() {
-        super('dualeotruyen', 'DuaLeoTruyen', 'https://dualeotruyenqo.com', Tags.Media.Manhwa, Tags.Media.Manhua, Tags.Media.Manga, Tags.Language.Vietnamese, Tags.Source.Aggregator, Tags.Accessibility.DomainRotation, Tags.Rating.Pornographic);
+        super('dualeotruyen', 'DuaLeoTruyen', 'https://dualeotruyentj.com', Tags.Media.Manhwa, Tags.Media.Manhua, Tags.Media.Manga, Tags.Language.Vietnamese, Tags.Source.Aggregator, Tags.Accessibility.DomainRotation, Tags.Rating.Pornographic);
     }
 
     public override get Icon() {
@@ -31,61 +47,164 @@ export default class extends DecoratableMangaScraper {
 
     public override async FetchPages(chapter: Chapter): Promise<Page[]> {
         const chapterURL = new URL(chapter.Identifier, this.URI);
-        const imgs = await FetchCSS<HTMLImageElement>(new Request(chapterURL, {
+
+        //1) get elements and config from chapter page
+        const doc = await FetchHTML(new Request(chapterURL, {
             headers: {
                 'Sec-Fetch-Dest': 'document',
                 'Sec-Fetch-Mode': 'navigate',
                 'Sec-Fetch-Site': 'same-origin'
             }
-        }), 'div.content_view_chap > :is(img, svg)');
-        return Promise.all(
+        }));
+
+        const cfg = this.ReadConfigFromScript(doc);
+        const { cc, ci, a, t } = cfg;
+
+        //2) fetch images element and decrypt urls
+
+        //populate canvas properties
+        const canvases = doc.querySelectorAll('canvas.' + cc);
+        for (let index = 0; index < canvases.length; index++) {
+            canvases[index].setAttribute('__v7', t[index]);
+        }
+
+        const targets = `img.${ci}[${a}], canvas.${cc}`;
+        const imgs = [...doc.querySelectorAll<HTMLImageElement | HTMLCanvasElement>(targets)];
+
+        //filter decoys pages :D
+        const pages = await Promise.all(
             imgs.map(async (element) => {
-                const link = new URL(await this.PageExtractor(element), chapterURL);
-                return new Page(this, chapter, link, { Referer: this.URI.href });
+                const link = await this.PageExtractor(element, cfg);
+                return link ? new Page(this, chapter, new URL(link, chapterURL), { Referer: this.URI.href }) : null;
             })
         );
+        return pages.filter(page => page);
     }
 
-    private async PageExtractor(img: HTMLImageElement | HTMLCanvasElement): Promise<string> {
-        const secret = 'dualeo_url_v5_M4nP_2026_Z7cL';
+    private async PageExtractor(img: HTMLImageElement | HTMLCanvasElement, cfg: PagesConfig): Promise<string | null> {
+        let result = null;
+        const uri = this.UnpackImageToken(img, cfg);
 
-        if (img instanceof HTMLImageElement && !img.dataset.img) return img.src;
+        const { k, p } = cfg;
+        const secretBytes = GetBytesFromHex(k);
 
-        const subImage = img.querySelector('image');
-        if (subImage) return subImage.href.toString();
-
-        const uri = new URL(img.dataset.svgImg ?? img.dataset.img);
         let [, basename, extension] = uri.pathname.match(/\/([^./]+)\.(.*)$/);
-        if (!basename.startsWith('q5_')) return uri.href;
-
         try {
-            basename = basename.slice(3);
-            const payload = GetUTF8FromBytes(GetBytesFromURLBase64(basename));
+            basename = basename.slice(p.length);
+            const payload = GetBytesFromURLBase64(basename);
 
-            // V5|nonce|salt|mac|base64(cipher)
-            const [version, nonce, salt, mac, rawB64] = payload.split('|');
+            const nonce = payload.subarray(0, 9);
+            const cipher = payload.subarray(9, payload.length - 11);
+            const mac = GetHexFromBytes(payload.subarray(payload.length - 11));
 
-            if (version !== 'V5' || !mac || !nonce || !salt || !rawB64) return uri.href;
+            //hash loop
+            const stream = new Uint8Array(cipher.length);
+            let filled = 0;
+            let counter = 0;
 
-            const cipher = GetBytesFromBase64(rawB64);
+            while (filled < cipher.length) {
+                const material = new Uint8Array(secretBytes.length + 2 + nonce.length);
+                material.set(secretBytes, 0);
+                material[secretBytes.length] = counter >> 8 & 255;
+                material[secretBytes.length + 1] = counter & 255;
+                material.set(nonce, secretBytes.length + 2);
+                counter++;
 
-            let stream: number[] = [];
-            for (let counter = 0; stream.length < cipher.length; counter++) {
-                const block = new Uint8Array(await crypto.subtle.digest('SHA-256', GetBytesFromUTF8(`${secret}|STREAM|${nonce}|${salt}|${counter}`)));
-                stream = [...stream, ...block];
+                // Native Web Crypto SHA-256
+                const hashBuffer = await crypto.subtle.digest('SHA-256', material);
+                const block = new Uint8Array(hashBuffer);
+
+                const count = Math.min(block.length, cipher.length - filled);
+                stream.set(block.subarray(0, count), filled);
+                filled += count;
             }
 
-            const name = GetUTF8FromBytes(DecryptXOR(cipher, new Uint8Array(stream)));
+            const nameBytes = XOR(cipher, new Uint8Array(stream));
+            const message = new Uint8Array([...nameBytes, ...nonce]);
 
-            //HMAC
-            const key = await crypto.subtle.importKey('raw', GetBytesFromUTF8(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-            const signature = GetHexFromBytes(new Uint8Array( await crypto.subtle.sign('HMAC', key, GetBytesFromUTF8(`V5|${nonce}|${salt}|${name}`))));
+            //HMAC is used to filter decoys (fake pages)
+            const key = await crypto.subtle.importKey('raw', secretBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+            const signature = GetHexFromBytes(new Uint8Array(await crypto.subtle.sign('HMAC', key, message)));
 
-            if (mac == signature)
-                uri.pathname = uri.pathname.split('/').toSpliced(-1, 1, `${name}.${extension}`).join('/');
+            if (mac == signature.substring(0, 22)) {
+                uri.pathname = uri.pathname.split('/').toSpliced(-1, 1, `${GetUTF8FromBytes(nameBytes)}.${extension}`).join('/');
+                result = uri.href;
+                //console.log(`real page : ${result}`);
+
+            } else {
+                //console.log(`Decoy : ${name}`);
+                result = null;
+            }
 
         } catch { }
 
-        return uri.href;
+        return result;
+    }
+
+    private ReadConfigFromScript(doc: HTMLDocument): PagesConfig {
+
+        const scripts = Array.from(doc.querySelectorAll('script')).reverse();
+        let configDatascript = null;
+        let attributes: string[] = [];
+
+        for (const script of scripts) {
+            if (script.attributes.length < 4) {
+                continue;
+            }
+            for (let attr of script.attributes) {
+                if (/^data-[a-z][a-z0-9]{4,6}$/.test(attr.name)) {
+                    attributes.push(attr.name);
+                }
+            }
+            if (attributes.length === 4) {
+                configDatascript = script;
+                break;
+            }
+        };
+
+        attributes.sort((a, b) => a < b ? 1 : -1);
+        const raw = attributes.map(attr => configDatascript.getAttribute(attr)).join('');
+
+        const decodedRaw = GetBytesFromURLBase64(raw);
+        let state = decodedRaw.at(-1);
+        const buffer = new Uint8Array(decodedRaw.slice(0, -1));
+
+        const rng = LCG(state, 53, 203, 256);
+        buffer.forEach((byte, index) => {
+            buffer[index] = byte ^ rng.next().value;
+        });
+
+        const decryptedCfg = JSON.parse(GetUTF8FromBytes(buffer));
+        return {
+            e: decryptedCfg[0], h: decryptedCfg[1], x: decryptedCfg[2], cc: decryptedCfg[3], k: decryptedCfg[4], t: decryptedCfg[5],
+            m: decryptedCfg[6], p: decryptedCfg[7], b: decryptedCfg[8], ci: decryptedCfg[9], c: decryptedCfg[10], a: decryptedCfg[11]
+        };
+    }
+
+    private UnpackImageToken(img: HTMLImageElement | HTMLCanvasElement, cfg: PagesConfig): URL {
+        const { a: attribute1, b: attribute2, e: attribute3, x: seedMask, m: multiplier, c: increment, h: hosts } = cfg;
+        if (img instanceof HTMLCanvasElement) {
+            return this.UnmaskToken(hosts, img.getAttribute('__v7'), seedMask ^ 0xC3, 77, 45, 11, false);
+        }
+        const raw = `${img.getAttribute(attribute1)}${img.getAttribute(attribute2)}${img.getAttribute(attribute3)}`;
+        return this.UnmaskToken(hosts, raw, seedMask, multiplier, increment, 23, true);
+    }
+
+    private UnmaskToken(hosts: string[], token: string, seedMask: number, mul: number, add: number, mix: number, seedAtEnd: boolean): URL {
+
+        const bytes = GetBytesFromURLBase64(token);
+        const offset = seedAtEnd ? 0 : 1;
+        const state = bytes[seedAtEnd ? bytes.length - 1 : 0] ^ seedMask;
+        const decoded = new Uint8Array(bytes.length - 1);
+
+        const rng = LCG(state, mul, add, 256);
+        for (var i = 0; i < decoded.length; i++) {
+            decoded[i] = bytes[i + offset] ^ rng.next().value ^ i * mix & 255;
+        }
+
+        const result = GetUTF8FromBytes(decoded);
+        const hostIndex = result.charCodeAt(result.length - 1) - 97;
+
+        return new URL(result.substring(0, result.length - 1), hosts[hostIndex]);
     }
 }
