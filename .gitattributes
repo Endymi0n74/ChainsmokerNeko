@@ -1,0 +1,2 @@
+# Git hooks must keep LF endings: a CRLF shebang ("#!/bin/sh\r") breaks them.
+.githooks/* text eol=lf

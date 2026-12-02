@@ -72,9 +72,16 @@ async function createZipArchive(blinkDeploymentTemporaryDirectory, blinkDeployme
         await run(command, source);
         return;
     }
-    // Last resort (Windows without 7-Zip): PowerShell Compress-Archive.
-    const command = `powershell -Command "Compress-Archive -Path '${source}\*' -DestinationPath '${artifact}' -Force"`;
-    await run(command);
+    // Last resort (Windows without 7-Zip): bsdtar from System32 writes real zip
+    // archives. PowerShell Compress-Archive silently truncates deep paths
+    // (resources/app/web/...), so it must never build a release bundle.
+    const bsdtar = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
+    try {
+        await fs.access(bsdtar);
+    } catch {
+        throw new Error('No zip tool available: install 7-Zip or provide System32\\tar.exe.');
+    }
+    await run(`"${bsdtar}" -a -c -f "${artifact}" *`, source);
 }
 
 async function findExecutable(names, fallbackPaths) {

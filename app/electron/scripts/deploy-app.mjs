@@ -1,6 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { download, run } from '../../tools.mjs';
+import { download } from '../../tools.mjs';
+import { extractZip, isZipArchive } from './zip-extract.mjs';
 
 const pkgFile = 'package.json';
 const pkgConfig = JSON.parse(await fs.readFile(pkgFile));
@@ -24,29 +25,25 @@ async function redist(electronVersion, electronPlatform, electronArchitecture) {
     await fs.mkdir(dirCache, { recursive: true });
     const tmpFile = path.resolve(dirCache, archive);
     const electronDir = path.resolve(dirTmp, `${pkgConfig.name}-v${pkgConfig.version}-${electronPlatform}-${electronArchitecture}`);
-    
-    try {
-        await fs.access(tmpFile);
-    } catch {
+
+    // A truncated or corrupted archive cached by an earlier run (the CI cache key
+    // is the Electron version only) would fail every later build: validate it and
+    // download a fresh copy instead of reusing it blindly.
+    if (!await isZipArchive(tmpFile)) {
+        await fs.rm(tmpFile, { force: true });
         console.log('Downloading:', sourceFile);
         await download(sourceFile, tmpFile);
+        if (!await isZipArchive(tmpFile)) {
+            await fs.rm(tmpFile, { force: true });
+            throw new Error(`Downloaded archive is not a valid zip: ${sourceFile}`);
+        }
     }
-    
+
     await fs.rm(electronDir, { force: true, recursive: true });
     await fs.mkdir(electronDir, { recursive: true });
-    
-    if (process.platform === 'win32') {
-        // PowerShell natif au lieu de extract-zip (bug EACCES Windows)
-        await run(`powershell -Command "Expand-Archive -Path '${tmpFile}' -DestinationPath '${electronDir}' -Force"`);
-    } else {
-        // macOS/Linux : adm-zip (pas de PowerShell sur les runners CI).
-        // Import lazy : sur Windows le module n'existe pas (le job CI bundles
-        // réutilise l'artefact sans npm ci) et PowerShell est utilisé à la place.
-        const { default: AdmZip } = await import('adm-zip');
-        // keepOriginalPermission (3rd arg): restores the unix exec bits (electron, chrome-sandbox...)
-        new AdmZip(tmpFile).extractAllTo(electronDir, true, true);
-    }
-    
+
+    await extractZip(tmpFile, electronDir);
+
     return electronDir;
 }
 
@@ -56,7 +53,7 @@ await fs.mkdir(dirTmp, { recursive: true });
 if (process.platform === 'win32') {
     const portable = await import('./bundle-app-zip.mjs');
     const installer = await import('./bundle-app-nsis.mjs');
-    
+
     for (const arch of ['ia32', 'x64', 'arm64']) {
         const dirTemp = await redist(electronVersion, process.platform, arch);
         await portable.bundle(dirApp, dirRes, dirTemp, dirOut);

@@ -26,14 +26,35 @@ export async function purge(directory) {
  * @param target - The file path where the source shall be stored locally
  */
 export async function download(source, target) {
-    const response = await fetch(source);
-    const file = await fs.open(target, 'w', 0o755);
-    const filestream = file.createWriteStream(target, { highWaterMark: 262144 });
-    try {
-        await stream.finished(Readable.fromWeb(response.body).pipe(filestream));
-    } finally {
-        filestream.close();
+    // Retry transient network failures and write through a temporary file: an
+    // interrupted download must never leave a truncated archive behind in the
+    // shared cache, where it would break every later build.
+    const attempts = 3;
+    let lastError;
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+        const partial = `${target}.part`;
+        let filestream;
+        try {
+            const response = await fetch(source);
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status} ${response.statusText} for ${source}`);
+            }
+            const file = await fs.open(partial, 'w', 0o755);
+            filestream = file.createWriteStream(partial, { highWaterMark: 262144 });
+            await stream.finished(Readable.fromWeb(response.body).pipe(filestream));
+            await fs.rename(partial, target);
+            return;
+        } catch (error) {
+            lastError = error;
+            filestream?.destroy();
+            await fs.rm(partial, { force: true });
+            console.warn(`Download failed (attempt ${attempt}/${attempts}):`, error.message);
+            if (attempt < attempts) {
+                await wait(2000 * attempt);
+            }
+        }
     }
+    throw lastError;
 }
 
 /**

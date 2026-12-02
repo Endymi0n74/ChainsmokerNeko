@@ -1,6 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { run } from '../../tools.mjs';
+import { extractZip } from './zip-extract.mjs';
 
 /**
  * Single-arch (win32-x64) bundle for quick local testing.
@@ -44,7 +45,7 @@ console.log('[bundle:x64] electron build done.');
 console.log(`[bundle:x64] bundling win32-${arch}…`);
 await fs.rm(dirTemp, { force: true, recursive: true });
 await fs.mkdir(dirTemp, { recursive: true });
-await run(`powershell -Command "Expand-Archive -Path '${path.join(cacheDir, archive)}' -DestinationPath '${dirTemp}' -Force"`);
+await extractZip(path.join(cacheDir, archive), dirTemp);
 const { bundle } = await import('./bundle-app-zip.mjs');
 await bundle(dirApp, dirRes, dirTemp, dirOut);
 console.log('[bundle:x64] DONE ->', path.join(dirOut, `chainsmokerneko-electron-v${version}-win32-${arch}.zip`));

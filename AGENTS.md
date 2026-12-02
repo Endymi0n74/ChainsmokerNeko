@@ -21,6 +21,7 @@ Ce fichier ne contient que des règles invariantes. L'état du projet (version, 
 - Ne fais jamais `git add -A`. Ajoute uniquement les fichiers liés à la tâche.
 - Format de commit : description concise, suivie de `🤖 Generated with Codebuff` et `Co-Authored-By: Codebuff <noreply@codebuff.com>`.
 - Ne pousse pas sans demande explicite.
+- Avant chaque push, `.githooks/pre-push` rejoue les portes de la CI (versions, tsc, eslint, svelte-check, vue-tsc, règles, tests) et bloque en cas d'échec ; `SKIP_PREFLIGHT=1 git push` pour un contournement ponctuel.
 - Ne pousse jamais sur `master` : c'est l'upstream, qui doit rester vierge. La ligne produit est la branche `chainsmoker`. Une release se déclenche en poussant un tag `3.*` sur `chainsmoker`.
 
 ## 4. Versioning et release

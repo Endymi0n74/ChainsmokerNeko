@@ -1,0 +1,49 @@
+#!/bin/sh
+# Pre-push gate: replays the CI checks from .github/workflows/push-ci.yml so a
+# push or a tag can never leave a red run behind. Escape hatch for one push:
+#   SKIP_PREFLIGHT=1 git push ...
+set -u
+
+if [ "${SKIP_PREFLIGHT:-0}" = "1" ]; then
+    echo "[pre-push] SKIP_PREFLIGHT=1 : portes ignorées."
+    exit 0
+fi
+
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+cd "$ROOT" || exit 0
+
+if ! command -v npm >/dev/null 2>&1; then
+    echo "[pre-push] npm introuvable dans le PATH : portes ignorées."
+    exit 0
+fi
+
+if [ ! -d node_modules ]; then
+    echo "[pre-push] node_modules absent : portes ignorées (npm ci pour les activer)."
+    exit 0
+fi
+
+LOG="$(git rev-parse --git-dir)/pre-push.log"
+
+step() {
+    description=$1
+    shift
+    echo "[pre-push] $description"
+    if ! "$@" >"$LOG" 2>&1; then
+        echo "[pre-push] ÉCHEC : $description"
+        tail -n 40 "$LOG"
+        exit 1
+    fi
+}
+
+step "versions des manifests" npm run --silent check:versions
+step "web : tsc" npm run --silent check:ts --workspace=web
+step "web : eslint" npm run --silent check:lint --workspace=web
+step "web : svelte-check" npm run --silent check:svelte --workspace=web
+step "web : vue-tsc" npm run --silent check:vue --workspace=web
+step "web : coding rules" npm run --silent check:rules --workspace=web
+step "electron : tsc + eslint" npm run --silent check --workspace=app/electron
+step "nw : tsc + eslint" npm run --silent check --workspace=app/nw
+step "web : tests unitaires" npm test --workspace=web --silent
+
+echo "[pre-push] Toutes les portes sont vertes."
+exit 0

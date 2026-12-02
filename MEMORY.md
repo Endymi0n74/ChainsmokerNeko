@@ -927,3 +927,16 @@ fork maintient). Une fusion naïve casse le build. Politique appliquée lors du 
 - **Site fork-only retenu** : SamuraiScan 5/5 (manga + chapitre + page + blob réels). HentaiScantrad et TwentyFourHNovel, essayés d'abord, échouent sur un sélecteur de page (`textContent` d'un nœud null) : connecteurs fork-only non maintenus, hors périmètre de la reprise.
 - **TruyenQQ** désormais couvert par `TruyenQQ_test.ts` (2 tests : hook `ShouldUseForkChallengeHandling` sur truyenqqko.com uniquement + identité). JapScan reste couvert par `JapScan_test.ts` + `JapScan.Extract_test.ts`.
 - **Portes finales** : `tsc` web 0 · `check:rules` 0 · vitest web **2464 réussis / 5 ignorés / 1 todo (2470)** · registre 845 exports, 0 absent, 0 doublon, tous les sites fork-only présents.
+
+---
+
+## Addendum 33 — 2 décembre 2026 : publication 3.0.34 et fiabilisation de la CI
+
+- **Commit et push** : `ccf1d0dc` (reprise amont complète, 280 fichiers) puis `631ae3e3` (correctif lint Grouple). Branche poussée sur `fork/chainsmoker` (fast-forward depuis le tag 3.0.33), tag annoté `3.0.34` poussé à son tour.
+- **Run rouge n°1** : `eslint` refusait le spread parenthésé de `Grouple.ts` (`@stylistic/no-extra-parens`). Le garde des pages sans miroirs passe désormais par une variable locale, comportement identique.
+- **Run rouge n°2 (Windows)** : `deploy-app.mjs` extrayait l'archive Electron avec `Expand-Archive` ; sur le runner PowerShell 7 cela échoue (`Cannot find an overload for ExtractToDirectory and the argument count: 3`), `electron.exe` n'existait pas et le renommage levait `ENOENT`. Cause racine, pas un aléa.
+- **Correctifs moteur de build** : nouveau helper `app/electron/scripts/zip-extract.mjs` (extraction via bsdtar `System32\tar.exe`, repli `.NET ZipFile`, adm-zip sur macOS/Linux), utilisé par `deploy-app.mjs` et `bundle-x64.mjs`.
+- **Cache et téléchargement durcis** : `isZipArchive()` exige l'en-tête `PK` **et** l'enregistrement de fin de répertoire central (une archive tronquée en cache ne peut plus casser les builds suivants) ; `download()` réessaie 3 fois, vérifie le statut HTTP et écrit via `.part` puis renomme.
+- **Zips Windows** : le repli `Compress-Archive` (qui tronque silencieusement les chemins longs) est remplacé par bsdtar en mode `-a -c -f`, avec erreur explicite si aucun outil n'est disponible.
+- **Garde-fou local** : `.githooks/pre-push` rejoue les portes de `push-ci.yml` avant tout push (`SKIP_PREFLIGHT=1` pour un contournement ponctuel) ; `core.hooksPath` réglé sur `.githooks`. Objectif : qu'un push ou un tag ne puisse plus laisser un run rouge.
+- **Vérifications locales** : `eslint` 0, `tsc` 0, `svelte-check` 0/0, `vue-tsc` 0, Electron 0, NW 0, `check:rules` 0, `check:versions` 3.0.34, vitest 2464 réussis / 5 ignorés / 1 todo.
