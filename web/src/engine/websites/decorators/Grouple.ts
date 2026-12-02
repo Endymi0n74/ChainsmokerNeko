@@ -80,7 +80,8 @@ export async function FetchImageWithMirrors(this: MangaScraper, page: MirroredPa
         // without parameters: without this guard the whole page fetch crashed with
         // "Cannot read properties of undefined (reading 'Mirrors')" instead of loading
         // the page link itself.
-        for (const uri of [ page.Link, ...(page.Parameters?.Mirrors ?? []) ]) {
+        const mirrors = page.Parameters?.Mirrors ?? [];
+        for (const uri of [ page.Link, ...mirrors ]) {
             //if (signal.aborted) throw new DOMException(undefined, 'AbortError');
             try {
                 const response = await Fetch(new Request(uri, { signal: signal, headers: { Referer: page.Parameters?.Referer } }));
