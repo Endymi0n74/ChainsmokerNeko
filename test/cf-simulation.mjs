@@ -30,6 +30,15 @@ const PORT = 443;
 const CDP_PORT = Number(process.env.CF_SIM_CDP_PORT ?? 9441);
 const HOST = 'www.japscan.foo';
 
+/**
+ * `CF_SIM_RETAIN_INTERSTITIAL=1` models the stall documented in CLOUDFLARE.md §7: the click
+ * issues a valid `cf_clearance`, but the challenge document - and its widget - stay exactly as
+ * they are, no navigation ever happens. Nothing in the page then tells the engine the challenge is
+ * solved: only the clearance rotation can, and the window must be navigated by the APP once it
+ * proved the release.
+ */
+const RETAIN = process.env.CF_SIM_RETAIN_INTERSTITIAL === '1';
+
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-sim-'));
 const profile = path.join(work, 'profile');
 const stats = { challenges: 0, solved: 0, staleSolves: 0, titles: 0, log: [] };
@@ -57,7 +66,7 @@ function challengePage(id) {
     window.__cb = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
     box.addEventListener('click', () => {
         fetch('/cdn-cgi/solve', { credentials: 'include', headers: { 'x-challenge-instance': '${ id }' } })
-            .then(() => location.reload());
+            .then(() => { ${ RETAIN ? 'void 0;' : 'location.reload();' } });
     });
   </script>
 </body></html>`;
@@ -245,7 +254,7 @@ async function main() {
                 throw error;
             }
         })();
-        console.log(`[sim] challenge affiche: ${ challenged.url } — defis servis: ${ stats.challenges }`);
+        console.log(`[sim] challenge affiche: ${ challenged.url } — defis servis: ${ stats.challenges } — mode: ${ RETAIN ? 'interstitiel conserve (aucune navigation du site)' : 'navigation apres validation' }`);
         // A human reads the interstitial before ticking it, and that pause is the whole point:
         // while the challenge is displayed the engine's poll runs, and its periodic content proof
         // replays the protected request. On the site that replay starts a NEW challenge instance,

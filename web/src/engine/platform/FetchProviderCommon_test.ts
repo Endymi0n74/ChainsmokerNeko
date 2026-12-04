@@ -6,7 +6,7 @@ import {
     PlanStalledChallengeReload, HasRenderedChallengeControl,
     EvaluateChallengeRound, type ChallengeContentVerdict,
 } from './FetchProviderCommon';
-import { AddForkChallengeHandling, AddInterstitialRetainedAfterRelease } from './ChallengeReload';
+import { AddForkChallengeHandling, AddInterstitialRetainedAfterRelease, IsClearanceRotationConclusive } from './ChallengeReload';
 import { Exception } from '../Error';
 import { EngineResourceKey as R, LocaleID } from '../../i18n/ILocale';
 import { Key } from '../SettingsGlobal';
@@ -1153,6 +1153,53 @@ describe('Fetch (Cloudflare challenge recovery)', () => {
             vi.unstubAllGlobals();
         }
     }, 120_000);
+
+    it('Should prove the release when the validated widget stays displayed', async () => {
+        // The reported case on the real site: JapScan mounts its Turnstile in a CLOSED shadow root
+        // and keeps its interstitial after the click, so `hasRealWidget` stays true for the whole
+        // life of the document while the session is in fact unlocked. A mute keyed on the widget
+        // alone therefore never lifts: no round is ever proved, the window ends on its 150 s
+        // timeout and the next attempt meets the challenge again - "je valide et ça revient".
+        // The connector declares that a clearance rotated by this document proves the release
+        // (AddConclusiveClearanceRotation): that rotation must lift the mute, one round later so
+        // the click's own reload lands first. Imported here, like the other JapScan scenarios: the
+        // declaration belongs to the connector, not to the platform.
+        await import('../websites/JapScan');
+        expect(IsClearanceRotationConclusive('https://www.japscan.lol/manga/demo/')).toBe(true);
+        const fake = new FakeWindow();
+        fake.challenge = true;
+        fake.clearance = PERSISTED;
+        // Far past the grace: the rotation is the only observation which can decide here.
+        fake.staleAge = CHALLENGE_PROBE_GRACE + 5_000;
+        harness.window = fake;
+        const provider = createProvider(new BlockedProvider());
+        const state = () => ({ ...windowState(fake), log: logged() });
+
+        const pending = provider.Fetch(new Request('https://www.japscan.lol/manga/demo/'));
+        await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, state);
+        fake.Load();
+        await waitFor('first challenge poll', () => logged().includes('poll#1'), state, 700);
+        expect(logged()).toContain('proof=skipped:widget');
+        expect(fake.closed).toBe(0);
+
+        // The click: Cloudflare issues a new clearance; the document and its control stay as they
+        // are (no navigation, the interstitial is the one the site keeps showing).
+        fake.clearance = FRESH;
+        provider.proof = 'clean';
+        provider.released = true;
+
+        // The round must be proved by the poller itself: waiting on the trace (not only on the
+        // promise) makes a silence visible for what it is instead of ending on the test timeout.
+        await waitFor('the resolution', () => logged().includes('resolved:'), state, 900);
+        const response = await pending;
+        expect(response.status).toBe(200);
+        expect(logged()).toContain('clr=changed');
+        // The probe ran although a control was displayed, and its verdict resolved the round.
+        expect(logged()).toContain('proof=clean');
+        expect(logged()).toContain('resolved:');
+        expect(fake.reloads).toBe(1);
+        expect(fake.closed).toBe(1);
+    }, 60_000);
 
     it('Should still prove a widget-less interstitial once the grace elapsed', async () => {
         // The other half of the rule: nothing clickable on screen, so the grace is the only

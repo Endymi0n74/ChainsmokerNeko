@@ -1,6 +1,23 @@
 # Mémoire du projet — ChainsmokerNeko (fork Haruneko)
 
 > Fichier de contexte pour les sessions Freebuff. À lire en début de session.
+> Session 4 déc. 2026 (**correctif prêt, NON publié** — « clic validé, il revient » : le site garde
+> à la fois son interstitiel ET son contrôle après le clic (Turnstile en shadow root fermé), donc
+> `hasRealWidget` restait vrai pour toute la vie du document et le mute de la 3.0.48 ne pouvait plus
+> jamais prouver la libération → aucun tour résolu, timeout 150 s, défi relancé. Une rotation de
+> `cf_clearance` sur un site qui la déclare concluante (`AddConclusiveClearanceRotation`, déjà
+> déclarée par JapScan) lève le mute et la preuve est prise un tour plus tard
+> (`conclusiveProofPending`). Cause aggravante trouvée : `deferredProbe` (et ce drapeau) étaient
+> déclarés DANS le corps du tour, donc remis à zéro avant le tour suivant — le « un tour plus tard »
+> annoncé par la trace ne fonctionnait pas ; les deux sont hissés dans la portée du poller. Banc
+> `test/cf-simulation.mjs` : nouveau mode `CF_SIM_RETAIN_INTERSTITIAL=1` (le clic pose la clairance,
+> le site ne navigue jamais) → la sonde sort de `skipped:widget`, `poll#N resolved: proof=clean`,
+> l'app navigue la fenêtre, la liste des titres revient, 0 défi resservi, 0 instance périmée ; mode
+> navigation inchangé. `FetchProviderCommon_test.ts` 76 réussis (nouveau scénario « validated widget
+> stays displayed », qui échoue sans la règle). `CrunchyScan.ts` : modification locale abandonnée
+> (le watchdog ne recharge plus sous un widget ni après une rotation concluante, l'opt-in n'avait
+> plus de raison d'être retiré). Aucun bump, aucune release : le clic réel de l'utilisateur reste
+> la validation attendue avant 3.0.49.
 > Session 4 déc. 2026 (**3.0.48** — correctif « clic tardif » : la sonde de contenu se tait
 > tant qu'un widget de défi est rendu (`hasRealWidget`, la même observation que le veto de rechargement),
 > la grâce de 20 s ne couvrant plus que les interstitiels sans widget ; la trace nomme le motif

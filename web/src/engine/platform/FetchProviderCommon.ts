@@ -1461,6 +1461,15 @@ export abstract class FetchProvider {
         // Site verdict of the previous round: its transition to `None` accelerates a probe.
         let lastSiteState: string | undefined;
         let navigations = 0;
+        // Set by a round which could not probe although an accelerator asked for it: the proof is
+        // then taken by the NEXT round, so the click's own reload has time to land. Declared here
+        // and not in the round body: a flag which describes the previous round cannot live inside
+        // the round it is meant to outlive (it was reset before the next round could read it).
+        let deferredProbe = false;
+        // Set by a clearance rotation which the site declared conclusive (see
+        // `AddConclusiveClearanceRotation`): that rotation IS the click accepted, so exactly one
+        // proof is owed, taken on the next round - even while a control is still displayed.
+        let conclusiveProofPending = false;
         const MAX_POLL_ATTEMPTS = 40;
         const poll = async () => {
             if (isSettled()) return;
@@ -1489,10 +1498,6 @@ export abstract class FetchProvider {
             // Accelerators: a genuinely new clearance, or the site declaring itself done, makes
             // the round probe instead of waiting for the next scheduled one. They never decide.
             let clearanceAccelerated = false;
-            // Set when a rotation asked for the proof while the challenge was still displayed:
-            // the proof then runs one round later, once the click's own reload replaced the
-            // document.
-            let deferredProbe = false;
             let siteAccelerated = false;
             try {
                 const cloudflare = await win.ExecuteScript<{ isChallenge: boolean; hasRealWidget: boolean; frames?: string; dom?: string; age?: number; announce?: string; why?: string }>(cloudflareDetectionScript);
@@ -1598,13 +1603,28 @@ export abstract class FetchProvider {
                 // widget-less challenge document younger than the grace is left alone, an older one
                 // is proved. `cfAge` is the trace's text form; the decision reads the numeric value.
                 const clickGraceElapsed = typeof cloudflare?.age === 'number' && cloudflare.age > CHALLENGE_PROBE_GRACE;
+                // The one observation which may lift that mute: a clearance rotated by this very
+                // document on a site which declared such a rotation conclusive
+                // (see `AddConclusiveClearanceRotation`). The connector's contract is that this
+                // document solved the challenge, and the mute has to give way, otherwise a site
+                // which keeps BOTH its interstitial and its control after the click (JapScan: the
+                // Turnstile lives in a closed shadow root, so `hasRealWidget` never falls back to
+                // false) could never be proved - the round would silence itself until the window's
+                // 150 s timeout and the challenge would come back, the reported loop.
+                const rotationProvesRelease = clearanceAccelerated && IsClearanceRotationConclusive(url);
                 // A displayed control mutes the probe whatever else the round observed: a clearance
-                // rotating under a rendered control IS the click in progress, not a release to prove.
+                // rotating under a rendered control is the click in progress, not a release to
+                // prove. The proof owed by an accepted click is taken one round later, so the
+                // click's own reload lands first.
                 const probeDue = !challengeDisplayed
-                    || !widgetDisplayed && (deferredProbe || clickGraceElapsed);
+                    || !widgetDisplayed && (deferredProbe || clickGraceElapsed)
+                    || widgetDisplayed && conclusiveProofPending;
                 // The deferred proof survives only while nothing on screen is clickable, otherwise
                 // the accelerator would fire it one round after the click it was meant to protect.
                 deferredProbe = !probeDue && !widgetDisplayed && (clearanceAccelerated || siteAccelerated);
+                // One proof per accepted click: the debt is settled by the round which probed, and a
+                // round which could not probe keeps it for the next one.
+                conclusiveProofPending = !probeDue && (rotationProvesRelease || conclusiveProofPending);
                 probeHoldback = probeDue ? 'none'
                     : widgetDisplayed ? 'widget'
                         : deferredProbe ? 'deferred' : 'grace';
