@@ -2,7 +2,8 @@ import { vi, describe, expect, it, beforeEach, afterEach, type MockInstance } fr
 import {
     MIN_CLEARANCE_LENGTH, NextClearanceState, NormalizeClearance, FetchProvider,
     IsCloudFlareChallengeError, IsCloudFlareChallengePage, CHALLENGE_REPLAY_ATTEMPTS,
-    CHALLENGE_WIDGET_PROBE, CHALLENGE_WIDGET_RENDER_GRACE, PlanStalledChallengeReload, HasRenderedChallengeControl,
+    CHALLENGE_WIDGET_PROBE, CHALLENGE_WIDGET_RENDER_GRACE, CHALLENGE_PROBE_GRACE,
+    PlanStalledChallengeReload, HasRenderedChallengeControl,
     EvaluateChallengeRound, type ChallengeContentVerdict,
 } from './FetchProviderCommon';
 import { AddForkChallengeHandling, AddInterstitialRetainedAfterRelease } from './ChallengeReload';
@@ -231,10 +232,18 @@ class FakeWindow {
     public reloads = 0;
     /** Age of the displayed document, as the stalled-challenge check measures it (`performance.now`). */
     public staleAge = 0;
+    /** When the displayed document was loaded, so its age grows the way a real document's does. */
+    private loadedAt = Date.now();
     /** Whether the challenge control is mounted in a closed shadow root: the DOM never shows it. */
     public closedShadowWidget = false;
     /** Whether a control the DOM can see is rendered on the displayed document at all. */
     public domWidget = true;
+    /**
+     * Whether a clickable control is rendered on the interstitial right now: the gate which mutes
+     * the content probe. Cloudflare removes its control once the validation succeeded, so a
+     * retained interstitial is widget-less even though its document is unchanged.
+     */
+    public widgetDisplayed = true;
     /** How often this window's session clearance was read, the way the debugger reads it. */
     public clearanceReads = 0;
     /** Reader images the document serves once the challenge is gone. */
@@ -310,7 +319,7 @@ class FakeWindow {
                 selectorHit: false,
                 frames: this.closedShadowWidget ? 'child=0' : '',
                 dom: '',
-                age: this.staleAge,
+                age: this.staleAge + (Date.now() - this.loadedAt),
                 announce: '',
                 why: this.challenge ? 'title+body' : '',
             } as unknown as T);
@@ -319,11 +328,11 @@ class FakeWindow {
             // The Cloudflare detection probe: reports whatever document the test set up.
             return Promise.resolve({
                 isChallenge: this.challenge,
-                hasRealWidget: this.challenge,
+                hasRealWidget: this.challenge && this.widgetDisplayed,
                 why: this.challenge ? 'title' : '',
                 frames: '',
                 dom: '',
-                age: 0,
+                age: this.staleAge + (Date.now() - this.loadedAt),
                 announce: '',
             } as unknown as T);
         }
@@ -764,6 +773,8 @@ describe('Fetch (Cloudflare challenge recovery)', () => {
     /** Cloudflare challenge page served with HTTP 200 (structural markers only). */
     const CHALLENGE_PAGE = '<!DOCTYPE html><html><head><script src="/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1"></script></head><body><form id="challenge-form"></form></body></html>';
     const REAL_PAGE = '<html><head></head><body>real</body></html>';
+    /** What the bench serves once the late click was accepted (no challenge marker at all). */
+    const REAL_PAGE_WITH_TITLES = '<html><head><title>Liste Des Titres | JapScan</title></head><body><div class="mangas-list"><div class="manga-block"><a href="/manga/titre-1/">Titre 1</a></div></div></body></html>';
 
     const createProvider = <T extends FetchProvider>(provider: T): T => {
         provider.Initialize({ VerboseFetchWindow: { Value: false } } as unknown as FeatureFlags);
@@ -930,9 +941,12 @@ describe('Fetch (Cloudflare challenge recovery)', () => {
         fake.Load();
 
         await waitFor('first challenge poll', () => logged().includes('poll#1'), state, 700);
-        expect(logged()).toContain('proof=challenge');
+        // While the challenge is displayed the engine no longer replays the target: on the site
+        // every such replay started a new challenge instance and superseded the click (see the
+        // probe rule in the poller). The round is therefore blocked by the display itself.
+        expect(logged()).toContain('proof=skipped');
         expect(logged()).toContain('cleared=false');
-        expect(logged()).toContain('blocked=content');
+        expect(logged()).toContain('blocked=interstitial');
         expect(fake.injected).not.toContain('true');
         expect(fake.closed).toBe(0);
 
@@ -964,7 +978,7 @@ describe('Fetch (Cloudflare challenge recovery)', () => {
         await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, state);
         fake.Load();
         await waitFor('first challenge poll', () => logged().includes('poll#1'), state, 700);
-        expect(logged()).toContain('blocked=content');
+        expect(logged()).toContain('blocked=interstitial');
 
         // Cloudflare rotates cf_clearance DURING the challenge: an accelerator, never a solve.
         fake.clearance = FRESH;
@@ -979,6 +993,190 @@ describe('Fetch (Cloudflare challenge recovery)', () => {
         expect(response.status).toBe(200);
         expect(logged()).toContain('resolved:');
     }, 40_000);
+    it('Should keep the target untouched while a control is displayed, however long the user takes', async () => {
+        // The reported loop, from the other side: the user needs longer than the grace to click.
+        // The probe used to fire at 20 s, replay the target, start a NEW challenge instance and
+        // throw the click away - "I validate, it comes back". A displayed control now mutes it for
+        // as long as it is there, whatever the document's age.
+        const fake = new FakeWindow();
+        fake.challenge = true;
+        fake.clearance = PERSISTED;
+        // Already far past the grace: only the rendered control holds the probe back.
+        fake.staleAge = CHALLENGE_PROBE_GRACE + 60_000;
+        harness.window = fake;
+        const provider = createProvider(new BlockedProvider());
+        const state = () => ({ ...windowState(fake), log: logged() });
+
+        const pending = provider.Fetch(new Request('https://www.japscan.lol/manga/demo/'));
+        await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, state);
+        fake.Load();
+
+        await waitFor('third challenge poll', () => logged().includes('poll#3'), state, 900);
+        const rounds = logged().split('\n').filter(line => line.includes('[KUMO] poll#'));
+        expect(rounds.length).toBeGreaterThanOrEqual(3);
+        // Every round is silent, and says why: a displayed control, not a probe without an answer.
+        for (const round of rounds) {
+            expect(round).toContain('proof=skipped:widget');
+        }
+        expect(logged()).toContain('blocked=interstitial');
+        expect(logged()).not.toContain('proof=clean');
+        expect(logged()).not.toContain('proof=challenge');
+        expect(fake.closed).toBe(0);
+        void pending.catch(() => undefined);
+    }, 60_000);
+
+    it('Should fetch the page after a click which validates the challenge long after the grace', async () => {
+        // The reported journey, driven without a human and with the site's own mechanics: the
+        // favourite opens the interstitial, the widget stays displayed, the click only comes AFTER
+        // `CHALLENGE_PROBE_GRACE`, and the target must still be fetched for real afterwards.
+        // The bench models what was measured on the site: every request to the target while the
+        // challenge is displayed creates a NEW instance, and a click which validates an instance
+        // the window no longer displays is rejected. A probe fired under the widget therefore
+        // makes this scenario fail exactly the way the site did - the mute is what prevents it.
+        class BenchSite {
+            /** Instance the window currently shows: the only one its widget can validate. */
+            public displayed = 0;
+            /** Latest instance served to a request. */
+            public active = 0;
+            public instances = 0;
+            public requests = 0;
+            public accepted = false;
+            public rejectedClicks = 0;
+            /** The protected request, replayed by the provider and by every content probe. */
+            public Serve(): string {
+                this.requests++;
+                if (this.accepted) return REAL_PAGE_WITH_TITLES;
+                this.instances++;
+                this.active = this.instances;
+                return CHALLENGE_PAGE;
+            }
+            /** The document the window loads: its widget belongs to the active instance. */
+            public Load(): void {
+                this.displayed = this.active;
+            }
+            /** The human tick; `false` when a newer instance superseded the displayed one. */
+            public Click(): boolean {
+                if (this.displayed !== this.active) {
+                    this.rejectedClicks++;
+                    return false;
+                }
+                this.accepted = true;
+                return true;
+            }
+        }
+        class BenchProvider extends FetchProvider {
+            public constructor(public readonly site: BenchSite) {
+                super();
+            }
+            protected async FetchCore(): Promise<Response> {
+                return new Response(this.site.Serve(), { status: 200 });
+            }
+        }
+
+        const site = new BenchSite();
+        const fake = new FakeWindow();
+        fake.challenge = true;
+        fake.clearance = PERSISTED;
+        harness.window = fake;
+        const provider = createProvider(new BenchProvider(site));
+        const state = () => ({
+            ...windowState(fake),
+            site: { requests: site.requests, instances: site.instances, rejected: site.rejectedClicks },
+        });
+        // The served document, kept so the content can be checked instead of guessed.
+        let served = '';
+        const DocumentParser = function (): unknown {
+            return {
+                parseFromString: (content: string) => {
+                    served = content;
+                    return {
+                        head: { querySelector: () => null },
+                        body: { querySelectorAll: () => [] },
+                    };
+                },
+            };
+        };
+        vi.stubGlobal('DOMParser', DocumentParser);
+        const lastPollAge = (): number => {
+            const rounds = logged().split('\n').filter(line => line.includes('[KUMO] poll#'));
+            const match = /age=(\d+)/.exec(rounds.at(-1) ?? '');
+            return match ? Number(match[1]) : -1;
+        };
+
+        try {
+            const pending = provider.FetchHTML(new Request('https://www.japscan.lol/manga/demo/'));
+            await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, state);
+            site.Load();
+            fake.Load();
+
+            // Nothing is clicked yet: the widget is displayed and the poller may only watch. Wait
+            // for a round whose document is already older than the grace - the exact moment the
+            // old rule replayed the target and tore the click down.
+            await waitFor('a poll past the probe grace', () => lastPollAge() > CHALLENGE_PROBE_GRACE + 1_000, state, 2_200);
+            const watched = logged().split('\n').filter(line => line.includes('[KUMO] poll#'));
+            expect(watched.length).toBeGreaterThanOrEqual(3);
+            for (const round of watched) {
+                expect(round).toContain('proof=skipped:widget');
+            }
+            expect(logged()).not.toContain('proof=clean');
+            expect(logged()).not.toContain('resolved:');
+            // The target was replayed exactly once - the fetch which met the challenge - and the
+            // challenge instance the window displays is still the one served to it.
+            expect(site.requests).toBe(1);
+            expect(site.instances).toBe(1);
+            expect(fake.closed).toBe(0);
+
+            // The late click: the widget validates the displayed instance, Cloudflare accepts it
+            // and rotates the clearance - but this site keeps its interstitial displayed (the
+            // connector declares that, see `AddInterstitialRetainedAfterRelease`), so the end of
+            // the challenge can ONLY be detected by the poller. That is the mechanism the mute
+            // must not have broken, and the window keeps its old document while it happens.
+            expect(site.Click()).toBe(true);
+            fake.widgetDisplayed = false;
+            fake.clearance = FRESH;
+
+            await waitFor('the resolution', () => logged().includes('resolved:'), state, 900);
+            const parsed = await pending;
+
+            // The poller proved the release (a real replay of the target), resolved the round,
+            // navigated the window to the target and only then let the caller parse the served
+            // document: not an empty interstitial, not a timeout.
+            expect(logged()).toContain('proof=clean');
+            expect(logged()).toContain('resolved:');
+            expect(fake.reloads).toBe(1);
+            expect(site.rejectedClicks).toBe(0);
+            expect(site.instances).toBe(1);
+            expect(served).toContain('Titre 1');
+            expect(parsed).toBeDefined();
+            expect(fake.closed).toBe(1);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    }, 120_000);
+
+    it('Should still prove a widget-less interstitial once the grace elapsed', async () => {
+        // The other half of the rule: nothing clickable on screen, so the grace is the only
+        // protection left - and it must still end, otherwise a site whose interstitial survives
+        // the release would never be proved.
+        const fake = new FakeWindow();
+        fake.challenge = true;
+        fake.clearance = PERSISTED;
+        fake.widgetDisplayed = false;
+        fake.staleAge = CHALLENGE_PROBE_GRACE + 60_000;
+        harness.window = fake;
+        const provider = createProvider(new BlockedProvider());
+        const state = () => ({ ...windowState(fake), log: logged() });
+
+        const pending = provider.Fetch(new Request('https://www.japscan.lol/manga/demo/'));
+        await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, state);
+        fake.Load();
+
+        // The probe runs and names what it saw; the displayed interstitial still blocks the round.
+        await waitFor('polled proof', () => logged().includes('proof=challenge'), state, 900);
+        expect(logged()).toContain('blocked=content');
+        expect(fake.closed).toBe(0);
+        void pending.catch(() => undefined);
+    }, 60_000);
 
     it('Should not let the site flag keep a session the probe proved unlocked', async () => {
         class FirstAttemptBlocked extends FetchProvider {
@@ -1095,14 +1293,20 @@ describe('Fetch (Cloudflare challenge recovery)', () => {
         const pending = provider.Fetch(new Request('https://www.japscan.lol/manga/demo/'));
         await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, state);
         fake.Load();
+        // While the challenge is displayed the engine no longer replays the target: on the site
+        // every such replay started a new challenge instance which superseded the click. The round
+        // is blocked by the display itself, and the window stays open.
         await waitFor('first challenge poll', () => logged().includes('poll#1'), state, 700);
-        expect(logged()).toContain('proof=challenge');
-        expect(logged()).toContain('blocked=content');
+        expect(logged()).toContain('proof=skipped');
+        expect(logged()).toContain('blocked=interstitial');
         expect(fake.closed).toBe(0);
         expect(fake.opened).toBe(1);
 
         // The human click: the clearance rotates and the target now serves the real document,
-        // while the document in the window is still the interstitial it always was.
+        // while the document in the window is still the interstitial it always was. Cloudflare
+        // removed its control as the validation succeeded: the probe is no longer muted by a
+        // widget, only by the retained document (see `AddInterstitialRetainedAfterRelease`).
+        fake.widgetDisplayed = false;
         fake.clearance = FRESH;
         provider.proof = 'clean';
         provider.released = true;
@@ -1248,7 +1452,9 @@ describe('Favourite → challenge window → validation → reader content', () 
         await waitFor('first challenge poll', () => logged().includes('poll#1'));
 
         // The human click: Cloudflare rotates the clearance and the session is unlocked, but the
-        // document in the window is still the interstitial it always was.
+        // document in the window is still the interstitial it always was. The control is gone, so
+        // the probe may speak again (a rendered control would mute it, see the mute test).
+        fake.widgetDisplayed = false;
         fake.clearance = FRESH;
         provider.proof = 'clean';
 

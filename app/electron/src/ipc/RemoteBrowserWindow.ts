@@ -1,9 +1,10 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { BrowserWindow, session, type BrowserWindowConstructorOptions } from 'electron';
+import { BrowserWindow, session, type BrowserWindowConstructorOptions, type Cookie } from 'electron';
 import type { IPC, Callback } from './InterProcessCommunication';
 import { RemoteBrowserWindowController as Channels } from '../../../src/ipc/Channels';
+import { AppendTrace, IsChallengeTrace } from './DiagnosticsTrace';
 
 export class RemoteBrowserWindowController {
 
@@ -13,6 +14,9 @@ export class RemoteBrowserWindowController {
      * like our own close to the web side — it only ever gets `Failed to find window with id N`.
      */
     private readonly closingWindows = new Set<number>();
+
+    /** Set once the session-wide clearance persistence listener is installed. */
+    private clearancePersistenceArmed = false;
 
     constructor (private readonly ipc: IPC<Channels.Web, Channels.App>) {
         this.ipc.Listen(Channels.App.OpenWindow, this.OpenWindow.bind(this) as Callback<number>);
@@ -53,6 +57,7 @@ export class RemoteBrowserWindowController {
         win.autoHideMenuBar = true;
         win.setMenuBarVisibility(false);
         win.webContents.debugger.attach('1.3');
+        this.ArmClearancePersistence();
         const windowID = win.id;
         // Announce a window which disappears on its own into the app console (F12): the web side
         // only ever reports `Failed to find window with id N`, which cannot say whether the flow
@@ -88,6 +93,12 @@ export class RemoteBrowserWindowController {
             if (details.message.startsWith('[JapScan]') || details.message.startsWith('[KUMO]') || level === 'error') {
                 this.ipc.Send(Channels.Web.OnConsoleMessage, win.id, level, line);
             }
+            // Same filter, persisted here as well: the attempt must be explainable after the app
+            // was closed, and this window's own lines are the only evidence of what the
+            // challenge document did.
+            if (IsChallengeTrace(details.message, level)) {
+                void AppendTrace(`Window:${ win.id }`, details.message, level);
+            }
         });
         win.webContents.on('dom-ready', () => this.ipc.Send(Channels.Web.OnDomReady, win.id));
         win.webContents.on('did-start-navigation', event => this.ipc.Send(Channels.Web.OnBeforeNavigate, win.id, event.url, event.isMainFrame, event.isSameDocument));
@@ -108,6 +119,46 @@ export class RemoteBrowserWindowController {
         const win = BrowserWindow.fromId(windowID);
         if (!win || win.isDestroyed()) return;
         return show ? win.show() : win.hide();
+    }
+
+    /**
+    /**
+     * Keeps a clearance issued in a challenge window alive across restarts. A `cf_clearance` is
+     * normally a session cookie, so the app would meet the same challenge again after a restart.
+     * Exactly that cookie is rewritten with an expiration; nothing else is touched.
+     */
+    private async PersistClearance(cookie: Cookie): Promise<void> {
+        const domain = cookie.domain?.replace(/^./, '');
+        if (!domain || !cookie.value) return;
+        const url = `${cookie.secure ? 'https' : 'http'}://${domain}${cookie.path || '/'}`;
+        try {
+            await session.defaultSession.cookies.set({
+                url,
+                name: cookie.name,
+                value: cookie.value,
+                domain: cookie.domain,
+                path: cookie.path,
+                secure: cookie.secure,
+                httpOnly: cookie.httpOnly,
+                expirationDate: Date.now() / 1000 + 30 * 24 * 60 * 60,
+            });
+        } catch (error) {
+            void AppendTrace('Main', `clearance persistence: could not persist ${cookie.name} for ${url}: ${error instanceof Error ? error.message : String(error)}`, 'warn');
+        }
+    }
+
+    /** Arms the clearance persistence once per session, never once per window. */
+    private ArmClearancePersistence(): void {
+        if (this.clearancePersistenceArmed) return;
+        this.clearancePersistenceArmed = true;
+        try {
+            session.defaultSession.cookies.on('changed', (_event, cookie, _cause, removed) => {
+                if (removed || cookie.name !== 'cf_clearance' || cookie.expirationDate) return;
+                void this.PersistClearance(cookie);
+            });
+        } catch (error) {
+            void AppendTrace('Main', `clearance persistence: could not watch the session cookies: ${error instanceof Error ? error.message : String(error)}`, 'warn');
+        }
     }
 
     private async ExecuteScript<T extends JSONElement>(windowID: number, script: string): Promise<T> {

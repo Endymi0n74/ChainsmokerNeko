@@ -11,9 +11,11 @@ import { BloatGuard } from './ipc/BloatGuard';
 import { RemoteBrowserWindowController } from './ipc/RemoteBrowserWindow';
 import { CloudFlareImport } from './ipc/CloudFlareImport';
 import { CloudFlareSession } from './ipc/CloudFlareSession';
+import { StripProductTokens } from './ipc/UserAgent';
 import { CloudFlareRenewal } from './ipc/CloudFlareRenewal';
 import { AppUpdate } from './ipc/AppUpdate';
 import Diagnostics from './ipc/Diagnostics';
+import { AppendTrace, IsChallengeTrace } from './ipc/DiagnosticsTrace';
 import { RPCServer } from '../../src/rpc/Server';
 import { RemoteProcedureCallManager } from './ipc/RemoteProcedureCallManager';
 import { RemoteProcedureCallContract } from './ipc/RemoteProcedureCallContract';
@@ -82,6 +84,16 @@ async function CreateApplicationWindow(): Promise<ApplicationWindow> {
 
     win.setMenuBarVisibility(false);
     win.on('closed', () => app.quit());
+
+    // The engine (challenge poller, connector warm-up) runs in THIS renderer: without this
+    // hook its `[JapScan]` / `[KUMO]` lines only ever live in the DevTools console and vanish
+    // with the window, which leaves a challenge that never resolved undiagnosable. The remote
+    // challenge windows write through the same helper, so one file holds the whole attempt.
+    win.webContents.on('console-message', details => {
+        if (IsChallengeTrace(details.message, details.level)) {
+            void AppendTrace('App', details.message, details.level);
+        }
+    });
 
     return win;
 }
@@ -191,13 +203,20 @@ async function OpenWindow(): Promise<void> {
         const argv = ParseCLI();
         const manifest = await LoadManifest();
         await SetupUserDataDirectory(manifest);
-        const productToken = `${app.getName()}/${app.getVersion()}`;
-        app.userAgentFallback = manifest['user-agent']
-            ?? app.userAgentFallback.replace(new RegExp(`(^|\\s)${productToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s?`), '$1');
+        // Chromium's UA announces this application and `Electron/<version>`; no browser sends
+        // either, and Cloudflare's bot management answers such a client with an endless managed
+        // challenge: the clearance is issued, the challenge page reloads itself, and the reload is
+        // challenged again - the reported "I validate and it comes back" (see UserAgent.ts).
+        const productTokens = [ `${app.getName()}/${app.getVersion()}`, `Electron/${process.versions.electron}` ];
+        app.userAgentFallback = manifest['user-agent'] ?? StripProductTokens(app.userAgentFallback, productTokens);
         await app.whenReady();
         // Restore cf_clearance cookies persisted by the previous session so Cloudflare-
         // protected sites are already warm on the first listing after a restart.
         await CloudFlareSession.Install();
+        // Identify the running build in the persisted trace: a reported symptom can only be
+        // matched to a build when its version is written down (the UI shows it too, but only
+        // the log survives the session). Diagnostics must never break the boot.
+        void fs.appendFile(path.join(app.getPath('userData'), 'diagnostics.log'), `[${new Date().toISOString()}] [startup] ChainsmokerNeko ${app.getVersion()}\n`, 'utf-8').catch(() => undefined);
         // Periodically re-validate the restored clearances in the background and
         // silently re-warm the ones Cloudflare has revoked (no window flashes).
         CloudFlareRenewal.Install();
@@ -223,6 +242,9 @@ async function OpenWindow(): Promise<void> {
         new BloatGuard(ipc, win.webContents);
         new Diagnostics(ipc);
         win.RegisterChannels(ipc);
+        // Announce the capture in the trace itself: a reported run without a single [JapScan] /
+        // [KUMO] line next to this one means the failure happened before any challenge work.
+        void AppendTrace('App', `renderer console capture armed for ${ app.getVersion() }`, 'info');
         await win.loadURL(uri.href).catch(error => console.warn(error));
     } catch(error) {
         console.error(error);

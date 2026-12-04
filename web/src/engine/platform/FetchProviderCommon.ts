@@ -100,6 +100,19 @@ export const CONTENT_PROBE_PERIOD = 2;
  * reported absent at `poll#1`, roughly 4 s after the load, and the check fired at ~5 s).
  * The widget-presence test below still vetoes any reload once the control is rendered.
  */
+/**
+ * How long a displayed challenge WITHOUT a rendered control is left completely alone before the
+ * content proof replays the target again. Every replay starts a new challenge instance on the
+ * site, which supersedes the click the user is about to make; the grace covers that pause without
+ * pinning a site whose interstitial survives the release.
+ *
+ * A rendered control is not covered by this grace: for as long as one is on screen the probe is
+ * muted outright (see `PollForChallengeResolution`). The grace alone only protected the first
+ * 20 s of the pause, so a user who needs longer to click had the target replayed under the click
+ * and the validation invalidated - the reported "I validate, it comes back".
+ */
+export const CHALLENGE_PROBE_GRACE = 20_000;
+
 export const CHALLENGE_WIDGET_RENDER_GRACE = 12_000;
 
 /** Matches the exceptions raised when Cloudflare rejected a request (challenge header or plain 403). */
@@ -1465,12 +1478,21 @@ export abstract class FetchProvider {
             // Which observation is holding the round back: the content probe is still served the
             // challenge, the interstitial explains the wait, or the probe observed nothing.
             let blockedBy = 'unknown';
-            // What the content probe answered this round (`skipped` when it did not run): it is
-            // the judge, so its verdict is the first thing the trace has to show.
+            // What the content probe answered this round (`skipped:<why>` when it did not run): it
+            // is the judge, so its verdict is the first thing the trace has to show.
             let contentNote = 'skipped';
+            // Which observation muted the probe this round: `widget` (a control is displayed),
+            // `deferred` (an accelerator asked for the proof, the click's document gets one round)
+            // or `grace` (nothing clickable, the document is younger than the grace). Named in the
+            // trace, so a silent round is never read as a probe which found nothing.
+            let probeHoldback = 'none';
             // Accelerators: a genuinely new clearance, or the site declaring itself done, makes
             // the round probe instead of waiting for the next scheduled one. They never decide.
             let clearanceAccelerated = false;
+            // Set when a rotation asked for the proof while the challenge was still displayed:
+            // the proof then runs one round later, once the click's own reload replaced the
+            // document.
+            let deferredProbe = false;
             let siteAccelerated = false;
             try {
                 const cloudflare = await win.ExecuteScript<{ isChallenge: boolean; hasRealWidget: boolean; frames?: string; dom?: string; age?: number; announce?: string; why?: string }>(cloudflareDetectionScript);
@@ -1555,11 +1577,41 @@ export abstract class FetchProvider {
                 // The probe is the judge: it replays the target request through the shared session.
                 // A window which left the interstitial is the third accelerator: the session may
                 // have just been released, so the proof is worth asking for right now.
-                const probeDue = pollAttempts % CONTENT_PROBE_PERIOD === 1 || clearanceAccelerated || siteAccelerated || cloudflare?.isChallenge !== true;
+                // A probe replays the target request through the shared session, and on the real
+                // site EVERY such request while the challenge is displayed started a new challenge
+                // instance (a new Ray ID) which superseded the one the user was validating: the
+                // validation was then rejected and the reload re-challenged - the reported loop.
+                // Measured on the local bench: a probe left 470 ms before the click, creating an
+                // extra instance, while the click still belonged to the previous one.
+                // The proof is still needed once the window leaves the challenge, and a rotation
+                // whose document did not navigate (the site keeps its interstitial) is proved one
+                // round later, so the click's own reload is given time to land first.
+                const challengeDisplayed = cloudflare?.isChallenge === true;
+                // A control is rendered on the interstitial: the user can (still) click it, so the
+                // probe is muted. That is a state, not a delay - the click is the only proof path
+                // which does not cost the user their validation, and a timed grace cannot cover a
+                // pause whose length is the user's. `hasRealWidget` is the same observation which
+                // vetoes the stalled-challenge reload, so the two can never disagree.
+                const widgetDisplayed = challengeDisplayed && cloudflare?.hasRealWidget === true;
+                // A site whose interstitial survives the release (see AddInterstitialRetainedAfterRelease)
+                // still needs the proof, so the probe resumes once the click has had its chance: a
+                // widget-less challenge document younger than the grace is left alone, an older one
+                // is proved. `cfAge` is the trace's text form; the decision reads the numeric value.
+                const clickGraceElapsed = typeof cloudflare?.age === 'number' && cloudflare.age > CHALLENGE_PROBE_GRACE;
+                // A displayed control mutes the probe whatever else the round observed: a clearance
+                // rotating under a rendered control IS the click in progress, not a release to prove.
+                const probeDue = !challengeDisplayed
+                    || !widgetDisplayed && (deferredProbe || clickGraceElapsed);
+                // The deferred proof survives only while nothing on screen is clickable, otherwise
+                // the accelerator would fire it one round after the click it was meant to protect.
+                deferredProbe = !probeDue && !widgetDisplayed && (clearanceAccelerated || siteAccelerated);
+                probeHoldback = probeDue ? 'none'
+                    : widgetDisplayed ? 'widget'
+                        : deferredProbe ? 'deferred' : 'grace';
                 clearanceAccelerated = false;
                 siteAccelerated = false;
                 const content: ChallengeContentVerdict = probeDue ? await this.ProbeChallengeContent(url) : 'unknown';
-                contentNote = probeDue ? content : 'skipped';
+                contentNote = probeDue ? content : 'skipped:' + probeHoldback;
                 if (probeDue) {
                     invocations.push({ name: 'ContentProbe', info: `replayed the target request through the shared session: ${content}` });
                 }
@@ -1581,8 +1633,9 @@ export abstract class FetchProvider {
                 // `cf`/`widget` = Cloudflare's own detection, `site` = the connector's
                 // (None/Automatic/Interactive), `clr` = what the clearance accelerator saw
                 // (`reappeared` = a value cycling back between reads, churn rather than a
-                // solve), `proof` = the content probe's verdict (`skipped` when this round did
-                // not probe), `cleared` = whether the extraction script was started.
+                // solve), `proof` = the content probe's verdict (`skipped:widget|deferred|grace`
+                // when this round did not probe, naming what muted it), `cleared` = whether the
+                // extraction script was started.
                 // `frames`/`age` = what the widget probe saw in the challenge document (child
                 // frames + their sources, milliseconds since the load); `cdpFrames` = the same
                 // question asked to the debugger, which reaches frames no DOM query can see;
