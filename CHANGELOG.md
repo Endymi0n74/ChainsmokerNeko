@@ -3,6 +3,167 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.46] - 2026-12-04
+
+### Corrigé
+
+- **La synthèse d'extraction des pages arrive enfin dans la trace** : la fenêtre du lecteur est fermée
+  dès que son script rend la main, donc les dernières lignes de console qu'elle émet (dont
+  `-> N pages`) étaient perdues — aucun essai avant cette version ne contient cette ligne. `FetchPages`
+  émet désormais le résumé depuis le renderer de l'application après `ExtractPagesFromReader` :
+  `[JapScan] /manga/<manga>/<chapitre>/ -> N pages (reader)`.
+
+## [3.0.45] - 2026-12-04
+
+### Corrigé
+
+- **Un favori JapScan ne se bloque plus sur la page d'amorçage DRM** : `Initialize()` lançait
+  `#drm.Initialize(this.URI)` avant `WarmUpSession()`. Le module DRM ouvre une fenêtre sur une page
+  factice (`/manga/-/`, slug volontairement bidon) pour amorcer la session : en session froide, c'est
+  donc elle qui recevait le défi Cloudflare, et son échec condamnait toute l'initialisation — la liste
+  des chapitres n'était jamais demandée et le clic semblait « revenir » sur l'interstitiel. Le warm-up
+  (`/mangas/?p=1`, la requête qui franchit le défi) passe maintenant en premier.
+- **L'amorçage DRM ne peut plus condamner le parcours** : il est appelé par `PrimeDRM()` avec `try/catch`
+  + `console.warn('[JapScan] DRM priming failed, continuing without it:')`. Mesure à l'appui :
+  `CreateChapterList` réussit sans lui (exécution du module livré avec un stub de `FetchWindowScript`).
+- **Trace explicite** : `[JapScan] DRM priming window: https://www.japscan.foo/manga/-/`, pour que cette
+  requête ne soit plus confondue avec un favori cassé dans `diagnostics.log`.
+
+## [3.0.44] - 2026-12-04
+
+### Corrigé
+
+- **Le favori franchit le défi jusqu'au lecteur** : quand un tour de poll était résolu sur la preuve de contenu alors que la fenêtre affichait encore l'interstitiel (le stall Cloudflare que le connecteur déclare lui-même), le script d'extraction était lancé **sur l'interstitiel** — aucune page, chapitre vide, l'utilisateur relançait et le défi revenait. Le poller navigue maintenant la fenêtre vers la page cible (`window.location.reload()`, sans risque une fois la session débloquée), et le `DOMReady` de ce document lance l'extraction dessus. Une seule navigation de libération par fenêtre ; si elle échoue, l'ancien chemin s'applique.
+- **Trace** : `poll#N released: the window still displays the interstitial, loading the target document for …` puis `runScript: target document loaded after the challenge release, running the script for …`.
+
+### Validation
+
+- Parcours de bout en bout `favori → interstitiel → validation → contenu du lecteur` (session partagée, fausse fenêtre, IPC simulé), sur l'appel exact d'`ExtractPagesFromReader` : échouait avec `links: []` avant le correctif, renvoie l'image du lecteur après.
+- Suite web **2481 réussis** / 5 ignorés / 1 todo ; `tsc --noEmit` et ESLint verts ; `check:versions` 3.0.44 ; bundle x64 reconstruit et inspecté.
+- **Non validé en réel** : le clic de validation Cloudflare reste humain.
+
+
+## [3.0.43] - 2026-12-04
+
+### Corrigé
+
+- **La règle par défaut de la couche générique est appliquée telle quelle** : un interstitiel encore affiché interdit la résolution, quelle que soit la preuve de contenu. L'exception câblée en dur par la 3.0.42 (une preuve propre gagnait sur l'interstitiel) sort de la couche générique et devient une capacité explicite du connecteur : `AddInterstitialRetainedAfterRelease(hostname)` / `IsInterstitialRetainedAfterRelease(url)` dans `ChallengeReload.ts`, déclarée par le seul connecteur concerné. `EvaluateChallengeRound` prend une troisième entrée, `interstitialRetained` : sans déclaration, un interstitiel affiché bloque (`blocked=interstitial`) même avec `proof=clean` ; avec elle, une preuve propre résout. La preuve continue de nommer ce qu'elle a observé (`blocked=content` quand la cible répond encore le défi).
+- **Le cooldown de 60 s ne survit plus à une résolution** : `ForgetChallengeCooldown` est appelé dès qu'une requête prouve la session débloquée — document réel rendu par `FetchHTML`, sonde `clean` — au lieu de rester posé une minute entière. Après une résolution, un défi rencontré juste après ouvre sa fenêtre immédiatement au lieu d'être refusé (`suppressed by cooldown`) jusqu'à expiration ; un défi non résolu conserve le cooldown, donc les fenêtres ne s'empilent pas.
+
+### Validation
+
+- Trois parcours de bout en bout sur le chemin réel (session partagée, fausse fenêtre, IPC simulé) : clic qui laisse l'interstitiel affiché puis sonde propre → résolution en moins de 30 s, une seule fenêtre, aucune quarantaine ; rejeu qui retombe une fois sur l'interstitiel juste après la clearance → succès au rejeu suivant, une seule fenêtre ; après résolution, aucune seconde fenêtre, et le défi suivant ouvre la sienne immédiatement (le test échoue si le cooldown est encore posé).
+- `FetchProviderCommon_test` (62) et `JapScan.WarmUp_test` verts ; `tsc` web et Electron, ESLint web et Electron, suite web **2480 réussis / 5 ignorés / 1 todo**, suite Electron **47/47**, `check:versions` 3.0.43, bundle x64 reconstruit et inspecté.
+- **Non validé en réel** : le clic de validation Cloudflare reste humain.
+
+## [3.0.42] - 2026-12-04
+
+### Corrigé
+
+- **La résolution d'un défi Cloudflare est décidée par une preuve de contenu, plus par des heuristiques de DOM** : à chaque tour de la boucle de poll (une requête toutes les deux rondes, et immédiatement dès qu'un accélérateur se manifeste), la requête sur l'URL cible est rejouée via la session partagée (`ProbeChallengeContent`) ; le tour n'est résolu que si la réponse n'est ni un `403`, ni un `cf-mitigated: challenge`, ni un interstitiel (`IsCloudFlareChallengePage`). Une sonde qui n'a rien observé ne peut jamais conclure. La rotation de `cf_clearance` et la détection anti-scraping du site ne sont plus que des accélérateurs — elles déclenchent une sonde immédiate — et jamais des juges.
+- **Injection forcée supprimée** : `PlanScriptInjection` et son `COOKIE_CLEARANCE_DOM_GRACE` (30 s puis « injecte quand même », sans preuve) sont retirés ; le script d'extraction ne part plus que sur une preuve de contenu.
+- **Reprise patiente après résolution** : `Fetch` et `FetchHTML` rejouent la requête jusqu'à 3 fois (`CHALLENGE_REPLAY_ATTEMPTS`) avec un backoff de 250 ms à 1 s, au lieu d'un seul rejeu. Un warm-up qui retombe une fois sur l'interstitiel juste après la clearance n'échoue plus, ne met plus le site en quarantaine 60 s et n'ouvre plus une seconde fenêtre. `FetchHTML` lève l'erreur de défi après le dernier rejeu au lieu de rendre l'interstitiel comme s'il était la page (la liste de chapitres vide qui finissait en cache).
+- **Plus aucune règle par site dans la couche générique** : `INTERSTITIAL_REPLACED_ON_RELEASE` et l'exclusion `crunchyscan|japscan` sur `widgetGone` disparaissent, et plus aucun nom de site n'entre dans une décision de défi. Règle par défaut, pour tous les sites : un interstitiel encore affiché interdit la résolution, quelle que soit la preuve ; la capacité explicite qui autorise l'inverse pour un site donné arrive en 3.0.43.
+- **Budget de rechargement rattaché à la déclaration du connecteur** : `AddStalledChallengeReload(hostname, reloads = 3)` et `StalledChallengeReloadBudget(url)` remplacent le ternaire sur `crunchyscan.org` dans `FetchProviderCommon`. CrunchyScan, en maintenance, ne déclare plus aucun opt-in : rien ne subsiste en son nom dans la mécanique de défi.
+
+### Modifié
+
+- **`AdoptChallengeCookies` supprimé** — méthode du moteur, canal IPC `RemoteBrowserWindowController::AdoptChallengeCookies`, méthode d'interface et leurs tests : la fenêtre de défi et les requêtes partagent déjà `session.defaultSession` (`OpenWindow` l'impose), donc la copie réécrivait des valeurs identiques. Le bénéfice réel, une clearance qui survit au redémarrage, est conservé sans IPC : le processus principal réécrit `cf_clearance` avec une expiration d'un mois (`PersistClearance`).
+- **Trace** : `poll#N … clr=… proof=<clean|challenge|unknown|skipped> cleared=… blocked=<interstitial|content|probe|error>` et `poll#N resolved: … proof=…` ; chaque sonde est tracée (`ContentProbe`, `replayed the target request through the shared session: …`).
+
+### Validation
+
+- `FetchProviderCommon_test` : 6 tests de `ProbeChallengeContent` sur le code réel (403, `cf-mitigated`, interstitiel servi en 200, document réel, rejet de la plateforme, panne réseau) ; interstitiel à la première sonde puis page réelle → résolution en moins de 30 s sur la même fenêtre, sans quarantaine ; rotation de clearance avec une sonde toujours en défi → fenêtre gardée ouverte, rien d'injecté ; rejeu qui retombe une fois sur l'interstitiel → succès au rejeu suivant ; échec déclaré seulement après tous les rejeux ; détection du site `Interactive` + sonde propre → résolu.
+- `tsc --noEmit` web et Electron, ESLint web et Electron, suites web et Electron, `check:versions` 3.0.42 verts ; bundle x64 reconstruit.
+- **Non validé en réel** : le clic de validation Cloudflare reste humain. `diagnostics.log` écrira désormais `proof=` à chaque tour et nommera ce qui bloque, s'il reste un blocage.
+
+## [3.0.41] - 2026-12-04
+
+### Corrigé
+
+- **Le poller de défi pouvait soit ne jamais conclure, soit fermer la fenêtre pendant la validation** (JapScan) : la résolution est désormais décidée par des preuves observées dans la fenêtre (`EvaluateChallengeRound`) au lieu d'une condition composite :
+  - l'interstitiel Cloudflare encore affiché bloque toujours la résolution (`blocked=interstitial`), même quand `cf_clearance` a changé — Cloudflare le fait tourner **pendant** le défi, et c'est ce changement qui refermait la fenêtre sous le clic (« je valide, ça revient »). Le tour écrit `clr=changed-dom-pending` et la fenêtre reste ouverte ;
+  - une fois la page réelle affichée, la détection anti-scraping du site ne peut plus, à elle seule, maintenir `cleared=false` (`blocked=site`) : si ce document a émis une clearance, la session est démontrablement débloquée et le tour est résolu (`clr=site-overridden:<état>`). Sans clearance fraîche, rien ne bouge : aucun faux positif ;
+  - CrunchyScan garde son comportement : son Turnstile vit dans une sous-frame, la clearance y reste la seule preuve disponible.
+- **Trace** : chaque tour écrit `… cleared=<bool> blocked=<interstitial|site|none|error>`, et la résolution écrit `poll#N resolved: clr=… site=… blocked=none` avant l'extraction ; l'adoption de session de 3.0.40 suit immédiatement, donc la requête rejouée du connecteur part avec la clearance validée.
+
+### Ajouté
+
+- `EvaluateChallengeRound` et `INTERSTITIAL_REPLACED_ON_RELEASE` (exportés) : la décision de résolution est une fonction pure, testable, dont chaque entrée est une observation de la fenêtre.
+
+### Validation
+
+- `FetchProviderCommon_test` (60) : interstitiel affiché + rotation de clearance → fenêtre gardée ouverte, rien d'adopté, rien d'injecté ; page réelle + détection du site encore `Interactive` + clearance fraîche → résolu, clearance adoptée, rejeu réussi (200) ; interstitiel toujours affiché → `cleared=false`.
+- `tsc --noEmit` (web et Electron), ESLint (web et Electron), suites web et Electron, `check:versions` (3.0.41) verts ; bundle x64 reconstruit.
+- **Non validé en réel** : le clic de validation reste humain ; le déroulé complet (blocage nommé, résolution, adoption) sera écrit dans `diagnostics.log`.
+
+## [3.0.40] - 2026-12-04
+
+### Corrigé
+
+- **Une clearance validée dans la fenêtre de défi pouvait ne jamais servir au moteur** : le poller constatait bien la disparition de l'interstitiel, mais rien ne transférait les cookies de cette fenêtre vers la session dont le moteur émet ses propres requêtes. Tant que la fenêtre partage la session de l'application, la clearance s'y trouve déjà ; dès qu'elle est sur une autre partition (ou que les requêtes passent par un autre jar), la validation venait d'avoir lieu… dans la fenêtre, et la requête suivante retombait sur le défi. L'adoption est désormais explicite, au moment exact où le défi est considéré résolu et **avant** l'injection du script d'extraction : chaque cookie de la fenêtre (nom, valeur, domaine, chemin, `secure`, `httpOnly`, expiration à un mois pour une clearance émise en cookie de session) est écrit dans la session des requêtes, puis la requête rejouée en profite.
+
+### Ajouté
+
+- Canal IPC `RemoteBrowserWindowController::AdoptChallengeCookies` (`windowID`, `url`) et méthode `IRemoteBrowserWindow.AdoptChallengeCookies?()` : les runtimes où fenêtre et requêtes partagent déjà la session ne copient rien et ne changent rien.
+- Trace du transfert : `[KUMO] challenge session: N cookie(s) handed to the request session (…)` dans le renderer et `challenge session: copied … window <id> …` côté `Main`, tous deux dans `userData/diagnostics.log`.
+
+### Validation
+
+- Nouveau test sur le chemin réel (`FetchProviderCommon_test`) : interstitiel affiché → premier poll `cleared=false`, rien d'adopté, rien d'injecté → validation dans la fenêtre (nouvelle clearance et page réelle) → `cleared=true`, la clearance de la fenêtre est adoptée, le script s'exécute, **puis** la requête est rejouée et réussit (200). Le transfert lui-même est couvert par `RemoteBrowserWindowSession_test` (4 tests : copie complète, copie partielle quand un cookie échoue, fenêtre absente, fenêtre détruite).
+- `tsc --noEmit` (web et Electron), ESLint (web et Electron), suites web et Electron, `check:versions` (3.0.40) verts ; bundle x64 reconstruit.
+- **Non validé en réel** : le défi Cloudflare exige toujours un geste humain dans la fenêtre ; le déroulé complet (dont l'adoption) sera écrit dans `diagnostics.log`.
+
+## [3.0.39] - 2026-12-04
+
+### Corrigé
+
+- **Les traces `[JapScan]`/`[KUMO]` du moteur n'arrivaient pas dans `userData/diagnostics.log`** : le moteur (poller de défi, warm-up du connecteur) s'exécute dans le renderer principal de l'application, dont la console n'était branchée nulle part ; seules les fenêtres distantes écrivaient dans le fichier. Le renderer principal est désormais capturé par le même filtre et le même helper (`DiagnosticsTrace`), avec la source (`App` ou `Window:<id>`) et le niveau, de sorte que le déroulé complet d'une résolution — fenêtre de défi et décisions du poller — tient dans un seul fichier.
+
+### Ajouté
+
+- **Ligne d'amorçage dans la trace** : `renderer console capture armed for <version>` est écrite au démarrage. Un essai qui ne laisse aucune ligne `[JapScan]`/`[KUMO]` derrière elle montre que l'échec est survenu avant tout travail de défi, au lieu de laisser croire que la capture ne fonctionnait pas.
+- Tests dédiés de la trace (`DiagnosticsTrace_test`) : filtre des préfixes et des erreurs de page, écriture de la ligne avec source et niveau, et absorption de toute erreur d'écriture.
+
+### Validation
+
+- `tsc --noEmit` (web et Electron), ESLint (web et Electron), suite web, suite Electron et `check:versions` (3.0.39) verts ; bundle x64 reconstruit.
+- **Non validé en réel** : la validation du défi Cloudflare exige toujours une intervention humaine, mais son déroulé sera cette fois entièrement écrit sur disque.
+
+## [3.0.38] - 2026-12-04
+
+### Modifié
+
+- **JapScan : le warm-up d'un favori refait exactement la requête du parcours plugin** (remplace l'approche 3.0.37). Le connecteur ouvre la même requête que la liste des plugins — `FetchHTML` sur `/mangas/?p=1` — et laisse le moteur traiter Cloudflare : rejet, ouverture de la fenêtre de défi, attente de la clearance, rejeu de la requête. Il n'y a donc plus deux mécaniques à maintenir et la session validée est celle qui sert réellement à la lecture. Le warm-up n'est compté comme réussi que si le catalogue a effectivement été servi ; sinon c'est un échec, retenté après une minute.
+
+### Corrigé
+
+- **Après une validation Cloudflare depuis un favori, la lecture retombait sur le défi.** Le warm-up reposait sur un script injecté dans sa propre fenêtre, rendu dès le premier changement de `cf_clearance` — cookie que Cloudflare fait tourner pendant le défi — et de toute façon forcé après 30 s : la fenêtre se fermait alors que l'interstitiel était encore affiché, le succès était enregistré quand même, et la liste des chapitres retombait sur le défi dans une fenêtre cachée. La trace du dernier essai le confirme : clearance restaurée au lancement, interstitiel chargé, puis plus aucune requête vers le site.
+
+### Ajouté
+
+- **Build identifiable dans les traces** : la version en cours est écrite au démarrage dans `userData/diagnostics.log`, à côté des lignes `[JapScan]`/`[KUMO]` des fenêtres de défi, pour qu'un symptôme rapporté puisse être rattaché au build qui l'a produit (la version reste affichée dans l'interface : barre latérale, en-tête, réglages).
+
+### Validation
+
+- `tsc --noEmit` (web et Electron), ESLint (web et Electron), `check:versions` (3.0.38), suite web verte et bundle x64 reconstruit.
+- **Non validé en réel** : la validation du défi Cloudflare exige une intervention humaine ; c'est le seul geste restant, dans la fenêtre du build livré.
+
+## [3.0.37] - 2026-12-04
+
+### Corrigé
+
+- **JapScan : la fenêtre de défi reste ouverte jusqu'à ce que la page soit utilisable** : le script injecté dans la fenêtre de warm-up ne rend plus la main au premier changement de `cf_clearance` (Cloudflare fait tourner le cookie pendant le défi), mais seulement quand l'interstitiel a disparu et que le gabarit du site est chargé. Le moteur pouvait injecter ce script 30 s après un changement de cookie alors que le défi était encore affiché : la fenêtre se refermait pendant la validation, le warm-up enregistrait un succès pour une session toujours bloquée, et la liste des chapitres qui suivait retombait sur le défi dans une fenêtre cachée — d'où l'impression que seul le passage par la liste des plugins fonctionnait. Un warm-up qui se termine sur l'interstitiel est désormais un échec, retenté après une minute.
+
+### Ajouté
+
+- **Traces de défi persistées** : les lignes `[JapScan]` et `[KUMO]` des fenêtres de défi sont écrites dans `userData/diagnostics.log`, en plus de la console F12, afin de pouvoir diagnostiquer un défi qui ne se résout pas même après la fermeture de l'application.
+
+### Validation
+
+- `tsc --noEmit` (web et Electron), ESLint, `check:versions` (3.0.37) et suite web verte ; `JapScan.WarmUp_test` couvre le cas « fenêtre fermée sur l'interstitiel », qui n'est plus compté comme une résolution.
+- **Non validé en réel** : le défi Cloudflare exige une intervention humaine ; la résolution effective reste à confirmer dans l'application.
+
 ## [3.0.36] - 2026-12-04
 
 ### Modifié

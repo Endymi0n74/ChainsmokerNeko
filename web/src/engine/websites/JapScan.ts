@@ -3,8 +3,8 @@ import icon from './JapScan.webp';
 import { DecoratableMangaScraper, type Manga, Chapter, Page, type MangaPlugin } from '../providers/MangaPlugin';
 import * as Common from './decorators/Common';
 import { AddAntiScrapingDetection, FetchRedirection } from '../platform/AntiScrapingDetection';
-import { AddStalledChallengeReload } from '../platform/ChallengeReload';
-import { FetchWindowScript } from '../platform/FetchProvider';
+import { AddInterstitialRetainedAfterRelease, AddStalledChallengeReload } from '../platform/ChallengeReload';
+import { FetchHTML } from '../platform/FetchProvider';
 import { ExtractPagesFromReader } from './JapScan.Extract';
 import { DRMProvider } from './JapScan.DRM';
 import { TaskPool, Priority } from '../taskpool/TaskPool';
@@ -79,10 +79,16 @@ AddAntiScrapingDetection(async invoke => {
     return result ? FetchRedirection.Interactive : undefined;
 }, JAPSCAN_CHALLENGE_POLICY);
 // Cloudflare's managed challenge on JapScan issues a fresh cf_clearance but never redirects
-// the interstitial (the same stall documented for CrunchyScan in CLOUDFLARE.md §7): without
-// the opt-in reload every extraction window pins on "Just a moment..." until its timeout.
-// `AddStalledChallengeReload` also registers the fork challenge handling (it chains both).
+// the interstitial (the stall documented in CLOUDFLARE.md §7): without the opt-in reload every
+// extraction window pins on "Just a moment..." until its timeout. The declaration carries the
+// default reload budget and also registers the fork challenge handling (it chains both).
 AddStalledChallengeReload(JAPSCAN_CHALLENGE_POLICY);
+
+// Same cause, other symptom: once Cloudflare releases the request, JapScan's interstitial is
+// never replaced, so the window keeps showing "Just a moment..." while the session is already
+// unlocked. The platform forbids resolving on a displayed interstitial by default, so the
+// connector declares that here a clean content proof is the resolution.
+AddInterstitialRetainedAfterRelease(JAPSCAN_CHALLENGE_POLICY);
 
 /**
  * Résolution Cloudflare déclenchée par l'ouverture d'un favori.
@@ -94,17 +100,14 @@ AddStalledChallengeReload(JAPSCAN_CHALLENGE_POLICY);
  * passer par le plugin.
  *
  * Les points d'entrée d'une lecture (Initialize, fiche par URL, liste des chapitres)
- * demandent maintenant la même fenêtre visible, une seule fois par
- * {@link SESSION_WARMUP_TTL_MS} (voir {@link ShouldWarmUp}).
+ * refont maintenant la requête du parcours plugin (c'est le moteur qui ouvre la fenêtre de
+ * défi et rejoue la requête), une seule fois par {@link SESSION_WARMUP_TTL_MS} (voir
+ * {@link ShouldWarmUp}).
  */
 
-/** Budget de la fenêtre de défi [ms], aligné sur celui de la reprise de challenge du moteur. */
-export const SESSION_WARMUP_BUDGET_MS = 180_000;
-/** Temps laissé à Cloudflare pour peindre son interstitiel avant l'exécution du script [ms]. */
-export const SESSION_WARMUP_SETTLE_MS = 3_000;
-/** Durée de validité d'une résolution réussie : aucune fenêtre rouverte pendant ce délai [ms]. */
+/** Durée de validité d'une résolution réussie : aucune nouvelle requête pendant ce délai [ms]. */
 export const SESSION_WARMUP_TTL_MS = 30 * 60_000;
-/** Délai avant de retenter après un échec, pour ne pas ouvrir une fenêtre à chaque action [ms]. */
+/** Délai avant de retenter après un échec, pour ne pas relancer une résolution à chaque action [ms]. */
 export const SESSION_WARMUP_RETRY_MS = 60_000;
 
 /**
@@ -172,12 +175,40 @@ export default class extends DecoratableMangaScraper {
     }
 
     public override async Initialize(): Promise<void> {
-        await this.#drm.Initialize(this.URI);
         // Même convention que les autres connecteurs protégés par Cloudflare (CrunchyScan,
         // KuManga) : c'est l'initialisation qui déclenche la validation. Elle est atteinte par
         // le premier usage du site, y compris un clic sur un favori
         // (Manga.Update → MangaPlugin.Initialize → ici).
+        //
+        // Le warm-up passe AVANT l'amorçage DRM : `DRMProvider.Initialize` ouvre une fenêtre sur
+        // une page factice (`/manga/-/`, slug volontairement bidon) qui ne sert qu'à amorcer la
+        // session. En session froide, cette fenêtre recevait donc le défi Cloudflare à la place du
+        // catalogue, et son échec condamnait toute l'initialisation : la liste des chapitres
+        // n'était jamais demandée, l'utilisateur validait une page sans contenu et le clic
+        // semblait « revenir ». `/mangas/?p=1` est la requête conçue pour franchir le défi.
         await this.WarmUpSession();
+        await this.PrimeDRM();
+    }
+
+    /**
+     * Amorce la session du module DRM, sur une session déjà passée par le warm-up.
+     *
+     * `DRMProvider.Initialize` ne fait que charger une page same-origin dans une fenêtre, sans
+     * script ni valeur de retour : c'est un amorçage de cookies. Il a été mesuré que
+     * `CreateChapterList` réussit sans lui, donc son échec ne doit jamais condamner le parcours —
+     * un défi non franchi sur cette page factice n'est pas un motif de renvoyer vers le plugin.
+     */
+    private async PrimeDRM(): Promise<void> {
+        // L'URL est construite dans le module DRM (`/manga/-/`, valeur constante de son
+        // amorçage) : la nommer ici est ce qui distingue cette requête d'un favori cassé dans
+        // `diagnostics.log`, où elle n'apparaissait que comme
+        // `redirect: Interactive url: …/manga/-/`.
+        console.warn(`[JapScan] DRM priming window: ${new URL('/manga/-/', this.URI).href}`);
+        try {
+            await this.#drm.Initialize(this.URI);
+        } catch (error) {
+            console.warn('[JapScan] DRM priming failed, continuing without it:', error?.message ?? error);
+        }
     }
 
     public override async FetchMangas(provider: MangaPlugin): Promise<Manga[]> {
@@ -188,8 +219,8 @@ export default class extends DecoratableMangaScraper {
     }
 
     /**
-     * Ouvre la fenêtre de défi une fois par session, pour qu'un clic sur un favori valide
-     * Cloudflare lui-même au lieu d'exiger un passage par la liste des plugins.
+     * Résout Cloudflare une fois par session, pour qu'un clic sur un favori valide le défi
+     * lui-même au lieu d'exiger un passage par la liste des plugins.
      * Un échec n'est pas bloquant : la liste des chapitres et la fenêtre du lecteur retentent
      * chacune leur propre classification du challenge.
      */
@@ -205,19 +236,20 @@ export default class extends DecoratableMangaScraper {
 
     private async RunWarmUp(): Promise<void> {
         const startedAt = Date.now();
-        console.log('[JapScan] session warm-up: opening the challenge window');
+        console.log('[JapScan] session warm-up: requesting the catalogue through the challenge recovery');
         try {
-            // Signature réelle : FetchWindowScript(request, script, delay, timeout, show).
-            // La fenêtre doit être visible (show = true) : Cloudflare ne délivre `cf_clearance`
-            // que dans une fenêtre affichée, et l'interstitiel JapScan n'apparaît qu'après le
-            // chargement — une fenêtre cachée se refermait donc avant lui. `delay` (3 s) est
-            // appliqué après le `Show()` interne (qui attend déjà 1,5 s) ; `timeout` (180 s,
-            // même budget que `CHALLENGE_RECOVERY_BUDGET`) ne borne que la phase de
-            // classification, car dès qu'un défi est classé Interactive le moteur remplace le
-            // minuteur par sa propre fenêtre de résolution (150 s). Fermer la fenêtre n'émet
-            // aucun événement : la promesse ne se dénoue qu'à ce minuteur, d'où le catch
-            // ci-dessous — la liste des chapitres et le lecteur ont chacun leur propre fenêtre.
-            await FetchWindowScript<void>(new Request(new URL('/mangas/?p=1', this.URI)), 'true', SESSION_WARMUP_SETTLE_MS, SESSION_WARMUP_BUDGET_MS, true);
+            // Même mécanique que le parcours plugin (Plugins → JapScan → catalogue), à la
+            // ligne près : une requête ordinaire ; quand Cloudflare la rejette, le moteur
+            // ouvre la fenêtre de défi, attend que la clearance arrive, puis rejoue la requête
+            // (Fetch → RecoverFromChallenge → retry). Rien de spécifique au connecteur, donc
+            // rien qui puisse diverger du parcours qui fonctionne réellement.
+            const document = await FetchHTML(new Request(new URL('/mangas/?p=1', this.URI)));
+            // Preuve que la session est utilisable : c'est bien le catalogue qui a été servi,
+            // pas l'interstitiel. Sans ce contrôle, un rejeu retombé sur le défi serait compté
+            // comme une validation (fenêtre fermée, chapitres vides, et rien pour le dire).
+            if (!document.querySelector('div.mangas-list, div.manga-block')) {
+                throw new Error('catalogue still served as a Cloudflare interstitial');
+            }
             this.#warmResolvedAt = Date.now();
             this.#warmFailedAt = undefined;
             console.log(`[JapScan] session warm-up resolved in ${Date.now() - startedAt}ms`);
@@ -241,6 +273,11 @@ export default class extends DecoratableMangaScraper {
         const referer = new URL(chapter.Identifier, this.URI).href;
         // The visible reader window waits for the puzzle, then collects the pages.
         const { links } = await ExtractPagesFromReader(referer);
+        // Résumé émis depuis le renderer de l'application, pas depuis la fenêtre du lecteur :
+        // celle-ci est fermée dès que son script rend la main, ce qui perd les dernières lignes
+        // de console qu'elle émet — la synthèse `-> N pages` de l'extraction n'est jamais
+        // arrivée dans `diagnostics.log` (aucun essai avant 3.0.46 ne la contient).
+        console.log(`[JapScan] ${new URL(referer).pathname} -> ${links.length} pages (reader)`);
         return links.map(link => new Page(this, chapter, new URL(link), { Referer: referer }));
     }
 }
