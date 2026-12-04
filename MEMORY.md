@@ -1,6 +1,16 @@
 # Mémoire du projet — ChainsmokerNeko (fork Haruneko)
 
 > Fichier de contexte pour les sessions Freebuff. À lire en début de session.
+> Session 4 déc. 2026 (**3.0.48** — correctif « clic tardif » : la sonde de contenu se tait
+> tant qu'un widget de défi est rendu (`hasRealWidget`, la même observation que le veto de rechargement),
+> la grâce de 20 s ne couvrant plus que les interstitiels sans widget ; la trace nomme le motif
+> (`proof=skipped:widget|deferred|grace`) ; UA sans jetons app/Electron ; `diagnostics.log` persiste
+> `[JapScan]`/`[KUMO]` + version au démarrage ; `cf_clearance` conservé 30 j. Commits `10e05cb9b` (code,
+> tests, harnais) et bump 3.0.48. Validation : scénario permanent du clic à 26 s (échoue si la règle est
+> retirée) + banc Electron `test/cf-simulation.mjs` avec un clic à 25 s (liste des titres, 0 défi
+> resservi, 0 instance périmée). **Aucune validation réelle** : le clic sur `www.japscan.lol` reste
+> humain. `web/src/engine/websites/CrunchyScan.ts` (retrait de l'opt-in au rechargement des défis
+> bloqués) resté hors dépôt, non validé.)
 > Session 4 déc. 2026 (**3.0.35 PUBLIÉE** — tag `3.0.35`, run tag `47277627679` vert 5/5, run branche `47277627313` vert, release « ChainsmokerNeko 3.0.35 » le 4 déc. à 06:08:36 Z, **10 artefacts**, `Latest`. Les exécutables Windows portent enfin la version de l'application : `bundle-app-zip.mjs` passe `--set-file-version` / `--set-product-version` à `rcedit` (`3.0.35.0`) au lieu de laisser les ressources d'Electron `43.3.0`. Vérifié sur les artefacts publiés : exe du zip x64 et exe embarqué dans le setup x64 = `3.0.35.0`. Bump des 4 manifests, CHANGELOG FR+EN, addendum 34. Aucun changement applicatif.)
 > Session 23 oct. 2026 (**3.0.30 PUBLIÉE** le 23 oct. à 05:25:00 Z — tag `3.0.30`, CI `39904064226` verte 5/5, release non brouillon, **10 artefacts**, `Latest` ; sync amont de 111 commits sur `chainsmoker`, voir addendum 25 : helpers NextJS réécrits, 81 commits de connecteurs, 28 connecteurs corrigés, 19 nouveaux sites, 9 sites morts retirés par l'amont, CrunchyScan / YaoiScanFR / HentaiScantrad conservés par le fork, couche plateforme et CI inchangées, dépendances et lockfile inchangés ; version 3.0.30 dans les 3 manifests, CHANGELOG FR+EN, contrôles workspace verts, tests web 2402 / Electron 42, builds web et Electron OK). Ancienne erreur à ne pas répéter : le tag `3.0.29` avait été posé sur `master` (snapshot squashé en 3.0.4, 0 artefact) — la ligne produit est `chainsmoker`, jamais `master`.
 > Session 17 oct. 2026 (**3.0.27 PUBLIÉE** — correctif JapScan, voir addendum 23 : retour à l'implémentation « sans DRM » validée, la 3.0.26 publiée ne remontait qu'une partie du catalogue, **aucun chapitre** et cassait la lecture ; validé en réel par l'utilisateur puis publié). Avant : **3.0.26 publiée** le 17 oct. — addendum 22 : JapScan sans DRM en principal + `japscan-secours`, ReadComicsOnline sur `readcomicsonline.lol`, retrait de `ReadComicOnline`.

@@ -3,6 +3,50 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.48] - 2026-12-04
+
+### Corrigé
+
+- **La sonde de contenu se tait tant qu'un widget de défi est réellement affiché** : elle ne dépendait
+  que d'une grâce de 20 s sur l'âge du document ; passé ce délai, elle rejouait la requête protégée, ce
+  qui créait une nouvelle instance de défi côté Cloudflare et invalidait le clic en cours — « je valide,
+  ça revient » dès que la validation prenait plus de 20 s. La sonde est désormais muette aussi longtemps
+  qu'un contrôle est rendu (`hasRealWidget`, la même observation qui interdit déjà le rechargement d'un
+  défi bloqué), et un accélérateur (rotation de `cf_clearance`, site déclaré fini) ne peut plus différer
+  une preuve sous un widget affiché. La grâce de 20 s ne couvre plus que les interstitiels **sans**
+  widget ; la preuve reprend dès que le contrôle disparaît, ou que la fenêtre quitte l'interstitiel.
+- **La trace nomme le motif du silence** : `proof=skipped:widget` (un contrôle est affiché),
+  `proof=skipped:deferred` (un accélérateur a demandé la preuve, le document du clic a un tour
+  d'avance) et `proof=skipped:grace` (rien de cliquable, document plus jeune que la grâce), au lieu du
+  `skipped` nu qui ne distinguait pas un silence d'une sonde sans réponse.
+- **L'UA n'annonce plus l'application ni Electron** : Chromium envoyait `ChainsmokerNeko/<version>` et
+  `Electron/<version>`, deux jetons qu'aucun navigateur n'envoie et que la gestion des bots de Cloudflare
+  note. Ils sont retirés (`StripProductTokens`), le reste de l'UA est intact et un `user-agent` de
+  manifeste reste prioritaire.
+- **Le parcours de défi est traçable après coup** : les lignes `[JapScan]` / `[KUMO]` du renderer de
+  l'application et des fenêtres de défi n'existaient que dans la console DevTools, perdues à la
+  fermeture. Elles sont écrites dans `userData/diagnostics.log` (source `App` ou `Window:<id>`), avec la
+  version du build au démarrage (`[startup] ChainsmokerNeko <version>`) et une ligne qui atteste que la
+  capture est armée.
+- **Un `cf_clearance` obtenu dans une fenêtre de défi survit au redémarrage** : le cookie est réémis avec
+  une expiration de 30 jours (lui seul est modifié) au lieu de rester un cookie de session, ce qui
+  faisait rencontrer le même défi au lancement suivant.
+
+### Validation
+
+- Nouveau scénario permanent (suite `FetchProviderCommon`) : interstitiel, widget affiché, **aucune**
+  requête rejouée pendant tout l'affichage (`proof=skipped:widget` du premier au dernier tour), clic
+  après 26 s (au-delà de la grâce), acceptation par le site, fin du défi détectée par le poller
+  (`poll#N resolved:`) puis contenu réel récupéré. Il échoue dès `poll#4` si la règle de sonde est
+  retirée.
+- Banc local `test/cf-simulation.mjs` (désormais versionné), exécuté dans le vrai renderer Electron avec
+  un clic à 25 s : la liste des titres revient, aucun défi resservi après le clic, aucune instance
+  périmée.
+- `FetchProviderCommon_test.ts` **75 réussis**, suite Electron **57 réussis**, `tsc --noEmit` et ESLint
+  verts ; bundle web + Electron reconstruits et règle vérifiée dans le JS minifié.
+- **Non validé en réel** : le clic de validation sur `www.japscan.lol` reste humain ; le banc simule un
+  Turnstile monté en shadow root fermé.
+
 ## [3.0.47] - 2026-12-04
 
 ### Corrigé

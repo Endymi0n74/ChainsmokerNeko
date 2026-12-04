@@ -220,11 +220,14 @@ dans l'ordre") on top of Cloudflare. The workflow is:
 ### Challenge warm-up
 
 The session does not have to be warmed up beforehand: **opening one of your
-JapScan bookmarks** (or any chapter list of a JapScan manga) opens the
-challenge window itself, instead of requiring a detour through the plugin
-list. The same warm-up runs when a manga is added by URL. The window is
-visible on purpose — Cloudflare only issues `cf_clearance` to a shown window
-— and the chapter list waits for the challenge to resolve before it is fetched.
+JapScan bookmarks** (or any chapter list of a JapScan manga) performs the very
+request the plugin list performs, so the plugin list is no longer a required
+detour. The connector does not drive the challenge itself: when Cloudflare
+rejects that request, the engine opens the challenge window (visible on
+purpose — Cloudflare only issues `cf_clearance` to a shown window), waits for
+the clearance and replays the request. The warm-up only counts as successful
+once the catalogue was really served, and the same flow runs when a manga is
+added by URL.
 
 1. **Click a JapScan bookmark** in the Bookmarks view (or select the
    **JapScan** plugin and open a manga).

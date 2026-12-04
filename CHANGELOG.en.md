@@ -5,6 +5,50 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.48] - 2026-12-04
+
+### Fixed
+
+- **The content probe stays silent as long as a challenge widget is actually displayed**: it used to
+  rely on a 20 s grace on the document age; past it, the probe replayed the protected request, which
+  created a new challenge instance on Cloudflare's side and invalidated the click in progress - "I
+  validate and it comes back" whenever the validation took longer than 20 s. The probe is now muted for
+  as long as a control is rendered (`hasRealWidget`, the very observation which already vetoes the
+  stalled-challenge reload), and an accelerator (a `cf_clearance` rotation, a site declaring itself
+  done) can no longer defer a proof under a displayed widget. The 20 s grace now only covers
+  interstitials **without** a widget; the proof resumes as soon as the control disappears, or the window
+  leaves the interstitial.
+- **The trace names why a round stayed silent**: `proof=skipped:widget` (a control is displayed),
+  `proof=skipped:deferred` (an accelerator asked for the proof, the click's document gets one round) and
+  `proof=skipped:grace` (nothing clickable, document younger than the grace), instead of the bare
+  `skipped` which could not tell a silence from a probe without an answer.
+- **The UA no longer announces the application or Electron**: Chromium sent
+  `ChainsmokerNeko/<version>` and `Electron/<version>`, two tokens no browser sends and which
+  Cloudflare's bot management scores. Both are stripped (`StripProductTokens`), the rest of the UA is
+  untouched and a manifest `user-agent` still wins.
+- **The challenge journey is diagnosable afterwards**: the `[JapScan]` / `[KUMO]` lines of the
+  application renderer and of the challenge windows only lived in the DevTools console and vanished with
+  the window. They are written to `userData/diagnostics.log` (source `App` or `Window:<id>`), together
+  with the build version at startup (`[startup] ChainsmokerNeko <version>`) and a line stating that the
+  capture is armed.
+- **A `cf_clearance` obtained in a challenge window survives a restart**: the cookie is reissued with a
+  30 day expiration (only it is touched) instead of staying a session cookie, which made the next launch
+  meet the same challenge.
+
+### Validation
+
+- New permanent scenario (`FetchProviderCommon` suite): interstitial, widget displayed, **no** request
+  replayed during the whole display (`proof=skipped:widget` from the first to the last round), click
+  after 26 s (past the grace), the site accepts, the end of the challenge is detected by the poller
+  (`poll#N resolved:`) and the real content is fetched. It fails on `poll#4` as soon as the probe rule
+  is removed.
+- Local bench `test/cf-simulation.mjs` (now versioned), run in the real Electron renderer with a 25 s
+  click: the titles list comes back, no challenge served again after the click, no stale instance.
+- `FetchProviderCommon_test.ts` **75 passed**, Electron suite **57 passed**, `tsc --noEmit` and ESLint
+  clean; web and Electron bundles rebuilt with the rule checked in the minified JS.
+- **Not validated live**: the validation click on `www.japscan.lol` remains human; the bench simulates a
+  Turnstile mounted in a closed shadow root.
+
 ## [3.0.47] - 2026-12-04
 
 ### Fixed
