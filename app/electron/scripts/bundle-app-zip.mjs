@@ -4,6 +4,11 @@ import { run } from '../../tools.mjs';
 
 const pkgFile = 'package.json';
 const pkgConfig = JSON.parse(await fs.readFile(pkgFile));
+// Windows version resources are 4-part numeric strings (x.y.z.w); a missing
+// segment makes rcedit reject the value, so pad the manifest version.
+const fileVersion = pkgConfig.version.split('-')[0].split('.').slice(0, 4);
+while(fileVersion.length < 4) fileVersion.push('0');
+const versionString = fileVersion.join('.');
 
 export async function bundle(blinkApplicationSourceDirectory, blinkApplicationResourcesDirectory, blinkDeploymentTemporaryDirectory, blinkDeploymentOutputDirectory) {
     await bundleApp(blinkApplicationSourceDirectory, blinkDeploymentTemporaryDirectory);
@@ -32,6 +37,8 @@ async function updateBinary(blinkApplicationResourcesDirectory, blinkDeploymentT
             `--set-version-string "FileDescription" "${pkgConfig.description}"`,
             `--set-version-string "InternalName" ""`,
             `--set-version-string "OriginalFilename" "${pkgConfig.productName ?? pkgConfig.name}.exe"`,
+            `--set-file-version "${versionString}"`,
+            `--set-product-version "${versionString}"`,
             `--set-icon "${icon}"`
         ].join(' ');
         await run(command);

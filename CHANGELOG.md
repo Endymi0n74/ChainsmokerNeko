@@ -3,6 +3,17 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.35] - 2026-12-04
+
+### Fix
+
+- **Version des exécutables Windows** : `ChainsmokerNeko.exe` (zip portable et installeur NSIS) porte désormais la version de l'application dans ses propriétés Windows. `rcedit` reçoit `--set-file-version` et `--set-product-version` avec la version du manifeste en quatre segments (`3.0.35.0`) au lieu de conserver les ressources numériques d'Electron (`43.3.0`).
+
+### Validation
+
+- `npm run check` vert (versions, TypeScript, ESLint, svelte-check, vue-tsc, règles de codage).
+- `npm run bundle:x64` vert ; `ChainsmokerNeko.exe` extrait du zip : `FileVersion` et `ProductVersion` = `3.0.35.0`.
+
 ## [3.0.34] - 2026-12-01
 
 ### Ajouté

@@ -5,6 +5,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.35] - 2026-12-04
+
+### Fixed
+
+- **Windows executable version**: `ChainsmokerNeko.exe` (portable zip and NSIS installer) now carries the application version in its Windows properties. `rcedit` receives `--set-file-version` and `--set-product-version` with the four-part manifest version (`3.0.35.0`) instead of keeping Electron's numeric resources (`43.3.0`).
+
+### Validation
+
+- `npm run check` green (versions, TypeScript, ESLint, svelte-check, vue-tsc, coding rules).
+- `npm run bundle:x64` green; `ChainsmokerNeko.exe` extracted from the zip: `FileVersion` and `ProductVersion` = `3.0.35.0`.
+
 ## [3.0.34] - 2026-12-01
 
 ### Added
