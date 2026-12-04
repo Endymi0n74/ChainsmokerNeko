@@ -3,7 +3,7 @@ import icon from './JapScan.webp';
 import { DecoratableMangaScraper, type Manga, Chapter, Page, type MangaPlugin } from '../providers/MangaPlugin';
 import * as Common from './decorators/Common';
 import { AddAntiScrapingDetection, FetchRedirection } from '../platform/AntiScrapingDetection';
-import { AddInterstitialRetainedAfterRelease, AddStalledChallengeReload } from '../platform/ChallengeReload';
+import { AddClosedShadowRootWidget, AddConclusiveClearanceRotation, AddInterstitialRetainedAfterRelease, AddStalledChallengeReload } from '../platform/ChallengeReload';
 import { FetchHTML } from '../platform/FetchProvider';
 import { ExtractPagesFromReader } from './JapScan.Extract';
 import { DRMProvider } from './JapScan.DRM';
@@ -82,6 +82,8 @@ AddAntiScrapingDetection(async invoke => {
 // the interstitial (the stall documented in CLOUDFLARE.md §7): without the opt-in reload every
 // extraction window pins on "Just a moment..." until its timeout. The declaration carries the
 // default reload budget and also registers the fork challenge handling (it chains both).
+// The two declarations below bound it: once the site solved the challenge itself, reloading it
+// is exactly what cancels the validation (see AddConclusiveClearanceRotation).
 AddStalledChallengeReload(JAPSCAN_CHALLENGE_POLICY);
 
 // Same cause, other symptom: once Cloudflare releases the request, JapScan's interstitial is
@@ -89,6 +91,20 @@ AddStalledChallengeReload(JAPSCAN_CHALLENGE_POLICY);
 // unlocked. The platform forbids resolving on a displayed interstitial by default, so the
 // connector declares that here a clean content proof is the resolution.
 AddInterstitialRetainedAfterRelease(JAPSCAN_CHALLENGE_POLICY);
+
+// Cloudflare's challenge page mounts its Turnstile control inside a CLOSED shadow root on this
+// site: `document.querySelectorAll('iframe')` finds nothing, `element.shadowRoot` is null and
+// only the hidden `cf-turnstile-response` input remains. The platform therefore read the page
+// as "no control rendered" and reloaded it every 12 s, wiping the click in progress — the
+// reported "je valide et ça revient". The declaration lets the resource timeline
+// (`challenges.cloudflare.com/…/turnstile/f/…`) count as a rendered control.
+AddClosedShadowRootWidget(JAPSCAN_CHALLENGE_POLICY);
+
+// A `cf_clearance` rotated by the challenge document itself means the challenge is solved here:
+// Cloudflare issues the cookie without ever redirecting the interstitial (CLOUDFLARE.md §7).
+// Reloading that document afterwards tears down the solved challenge and it comes back, so the
+// stalled-reload check must stand down as soon as this document rotated the clearance.
+AddConclusiveClearanceRotation(JAPSCAN_CHALLENGE_POLICY);
 
 /**
  * Résolution Cloudflare déclenchée par l'ouverture d'un favori.

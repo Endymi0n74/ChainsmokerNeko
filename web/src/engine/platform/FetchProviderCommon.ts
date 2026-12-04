@@ -3,7 +3,7 @@ import { Exception, InternalError } from '../Error';
 import { EngineResourceKey as R } from '../../i18n/ILocale';
 import { CreateRemoteBrowserWindow } from './RemoteBrowserWindow';
 import { CheckAntiScrapingDetection, FetchRedirection } from './AntiScrapingDetection';
-import { ShouldReloadStalledChallenge, ShouldUseForkChallengeHandling } from './ChallengeReload';
+import { HasClosedShadowRootWidget, IsClearanceRotationConclusive, IsInterstitialRetainedAfterRelease, ShouldReloadStalledChallenge, ShouldUseForkChallengeHandling, StalledChallengeReloadBudget } from './ChallengeReload';
 import type { FeatureFlags } from '../FeatureFlags';
 import { Delay, SetTimeout, ClearTimeout } from '../BackgroundTimers';
 import { GetBytesFromBase64, GetUTF8FromBytes } from '../BufferEncoder';
@@ -37,7 +37,7 @@ export function NormalizeClearance(value: string | undefined): string {
  *
  * A clearance already present when the challenge started can never prove it was solved: the
  * challenged request already carried it, so its mere presence is not a resolution signal (the
- * same root cause as the CrunchyScan reload bug fixed on 2026-09-27, where `lastClearance = ''`
+ * same root cause as the reload bug fixed on 2026-09-27, where `lastClearance = ''`
  * made the very first CDP read look like a "change" and closed the window mid-validation).
  *
  * @param previous - The baseline, or `undefined` when no read succeeded yet.
@@ -77,21 +77,26 @@ export const CHALLENGE_RECOVERY_COOLDOWN = 60_000;
 export const CHALLENGE_RECOVERY_BUDGET = 180_000;
 
 /**
- * Grace period [ms] between a `cf_clearance` change and the injection of the extraction script:
- * the cookie proves the challenge was solved, but the challenge document may still be the
- * current one because the post-solve navigation has not committed yet (or the site removes its
- * overlay in place a moment later). Injecting during that window runs the extraction against the
- * challenge DOM and returns nothing — the chapter list came back empty and was then cached for
- * an hour. Solvers whose page never replaces the challenge get their script after the grace
- * period anyway (bounded wait, never an endless one).
+ * Replays of the target request after a clearance was obtained: a clearance can land a moment
+ * after the window reports its resolution, and a single replay turned that race into a failed
+ * warm-up plus the 60 s quarantine which followed it ("I validate, it comes back").
  */
-export const COOKIE_CLEARANCE_DOM_GRACE = 30_000;
+export const CHALLENGE_REPLAY_ATTEMPTS = 3;
+
+/** First delay [ms] between two replays of the target request (doubles per attempt, capped). */
+export const CHALLENGE_REPLAY_DELAY = 250;
+
+/**
+ * Rounds of the challenge poller between two content probes. A probe replays the whole request,
+ * so it is spaced out; a clearance or the site's own verdict makes the poller probe early.
+ */
+export const CONTENT_PROBE_PERIOD = 2;
 
 /**
  * Minimum age [ms] of the current challenge document before a stalled-challenge reload is
  * allowed. Cloudflare and the site's own overlay inject their clickable control a few
  * seconds *after* the load: reloading before it exists resets the proof phase, which is the
- * `ReloadStalledCloudFlareChallenge: reload #1/3` loop observed on JapScan (the widget was
+ * `ReloadStalledCloudFlareChallenge: reload #1/3` loop reported in the field (the widget was
  * reported absent at `poll#1`, roughly 4 s after the load, and the check fired at ~5 s).
  * The widget-presence test below still vetoes any reload once the control is rendered.
  */
@@ -123,48 +128,52 @@ export function IsCloudFlareChallengePage(content: string): boolean {
     return ChallengeContentPattern.test(content);
 }
 
-/** What a poll round of the challenge poller should do with the extraction script. */
-export type ScriptInjectionAction = 'inject' | 'hold' | 'force' | 'wait';
+/** Verdict of the content probe: what the target URL itself serves the shared session. */
+export type ChallengeContentVerdict = 'clean' | 'challenge' | 'unknown';
 
 /**
- * Decides whether the extraction script may start after a poll round.
+ * Decides whether a poll round is resolved, from the observation which cannot lie - the content
+ * the target URL serves to the session the connector itself uses - and from what the window
+ * displays about it.
  *
- * A `cf_clearance` change is the authoritative "solved" signal (the cookie check in the poller),
- * but it can arrive while the challenge document is still loaded: the post-solve navigation has
- * not committed yet, the site removes its overlay in place moments later, or the change belongs
- * to a solve performed in a previous window (every window baselines the cookie when it opens).
- * Injecting at that instant runs the extraction against the challenge DOM and returns an empty
- * result — the observed "0 items" chapter lists. The injection is therefore held back until the
- * document replaces the challenge, bounded by {@link COOKIE_CLEARANCE_DOM_GRACE} so cookie-only
- * solvers (whose page never navigates) still get their script.
+ * Deciding from the window alone was tried and produced both failure modes of the reported loop: a
+ * site which keeps announcing its own puzzle after solving it pinned `cleared=false` forever, while
+ * Cloudflare rotating `cf_clearance` DURING the challenge produced a resolution which closed the
+ * window under the user's click ("I validate, it comes back").
  *
- * The deadline is **absolute**: it is anchored to the first held change and enforced even while
- * the clearance keeps changing. Cloudflare rotates `cf_clearance` on every poll round while the
- * challenge page sits (observed on JapScan: poll#1 at 7340 ms and poll#2 at 11915 ms of the same
- * document, both reporting a change), and restarting the grace on each of them made the hold
- * endless — the injection never happened and the window ended on its own timeout with an
- * exception instead of a result.
- * @param cleared - Whether the poll round considers the challenge resolved.
- * @param clearanceNote - Why the cookie check settled (or did not settle) this round.
- * @param cookieSolvedAt - Time [ms] at which the first cookie change was held back, otherwise `undefined`.
- * @param now - The current time [ms].
- * @returns The (possibly adjusted) injection flag, the pending-hold timestamp, and what happened.
+ * The default rule is therefore: an interstitial still displayed forbids the resolution, whatever
+ * the probe observed - the user is looking at that window, and closing it under a document which
+ * still asks for a click is exactly the reported loop. A connector whose sites are served a managed
+ * challenge that never replaces its interstitial once the request is released declares it (see
+ * {@link AddInterstitialRetainedAfterRelease}); for those sites a clean proof is the resolution.
+ * The site's own flag and the cookie stay accelerators: they schedule a probe and never decide.
+ * @param options - The observations of the round: `isChallenge` (the window still displays an
+ * interstitial), `content` (what the probe observed, `unknown` when it could not run - a round is
+ * never cleared on an observation it does not have) and `interstitialRetained` (whether the site's
+ * connector declared that its interstitial can outlive the release of the request).
+ * @returns `cleared` and, when it is not, which observation is holding the round back.
  */
-export function PlanScriptInjection(cleared: boolean, clearanceNote: string, cookieSolvedAt: number | undefined, now: number): { cleared: boolean; cookieSolvedAt: number | undefined; action: ScriptInjectionAction } {
-    if (cleared && clearanceNote === 'changed') {
-        // Fresh cookie change on a still-challenged document: start (or continue) the hold,
-        // keeping the deadline of the first change instead of pushing it further away.
-        if (cookieSolvedAt === undefined) return { cleared: false, cookieSolvedAt: now, action: 'hold' };
-        if (now - cookieSolvedAt >= COOKIE_CLEARANCE_DOM_GRACE) return { cleared: true, cookieSolvedAt: undefined, action: 'force' };
-        return { cleared: false, cookieSolvedAt, action: 'hold' };
+export function EvaluateChallengeRound(options: {
+    isChallenge: boolean;
+    content: ChallengeContentVerdict;
+    interstitialRetained: boolean;
+}): { cleared: boolean; blockedBy: 'none' | 'interstitial' | 'content' | 'probe' } {
+    // The default rule: a displayed interstitial forbids the resolution, whatever the proof says.
+    // The proof still names what it observed, so a target which is itself still challenged is
+    // reported as such instead of being hidden behind the window.
+    if (options.isChallenge && !options.interstitialRetained) {
+        return { cleared: false, blockedBy: options.content === 'challenge' ? 'content' : 'interstitial' };
     }
-    if (!cleared && cookieSolvedAt !== undefined && now - cookieSolvedAt >= COOKIE_CLEARANCE_DOM_GRACE) {
-        // The document never replaced the challenge within the grace period: inject anyway
-        // instead of waiting for the poller/window timeout (the pre-hold behaviour).
-        return { cleared: true, cookieSolvedAt: undefined, action: 'force' };
-    }
-    // A DOM-cleared round injects immediately; everything else keeps waiting for the next poll.
-    return { cleared, cookieSolvedAt, action: cleared ? 'inject' : 'wait' };
+    // The proof: this very session now serves the real document, whatever the window still displays.
+    if (options.content === 'clean') return { cleared: true, blockedBy: 'none' };
+    // The target URL still answers with the challenge: the session is not unlocked, even when the
+    // window moved on, a cookie rotated or the site declares itself done.
+    if (options.content === 'challenge') return { cleared: false, blockedBy: 'content' };
+    // Nothing observed this round: the interstitial explains the wait, otherwise the missing probe
+    // is itself what holds the round back.
+    return options.isChallenge
+        ? { cleared: false, blockedBy: 'interstitial' }
+        : { cleared: false, blockedBy: 'probe' };
 }
 
 /**
@@ -175,17 +184,41 @@ export function PlanScriptInjection(cleared: boolean, clearanceNote: string, coo
  * `hasRealWidget` (a control is rendered right now - never reload then), `widgetEverSeen`
  * (a control was rendered by an earlier check of this document), `age` (milliseconds the
  * current document has existed, undefined = unknown), `freshClearance` (this document issued
- * a new cf_clearance: Cloudflare rotates without redirecting, the documented stall) and
- * `remaining` (reloads left in the budget).
+ * a new cf_clearance: Cloudflare rotates without redirecting, the documented stall),
+ * `freshClearanceIsConclusive` (the site declared that rotation as proof the challenge is
+ * solved, see `AddConclusiveClearanceRotation`) and `remaining` (reloads left in the
+ * budget).
  * @returns `'reload'` to restart the document, `'defer'` while the document is younger than
  * `CHALLENGE_WIDGET_RENDER_GRACE` (a slow widget must not be reset), `'wait'` to keep watching
  * without reloading.
  */
-export function PlanStalledChallengeReload(options: { isChallenge: boolean; hasRealWidget: boolean; widgetEverSeen: boolean; age: number | undefined; freshClearance: boolean; remaining: number }): 'reload' | 'defer' | 'wait' {
+export function PlanStalledChallengeReload(options: { isChallenge: boolean; hasRealWidget: boolean; widgetEverSeen: boolean; age: number | undefined; freshClearance: boolean; freshClearanceIsConclusive?: boolean; remaining: number }): 'reload' | 'defer' | 'wait' {
     if (options.remaining <= 0 || !options.isChallenge || options.hasRealWidget) return 'wait';
+    // The document solved the challenge itself (a rotated cf_clearance): for a site which declared
+    // that rotation conclusive, reloading is what destroys the validation a human just completed,
+    // so the check stops here and the window is left to the poller.
+    if (options.freshClearance && options.freshClearanceIsConclusive) return 'wait';
     if (!options.freshClearance && options.widgetEverSeen) return 'wait';
     if (typeof options.age !== 'number' || Number.isNaN(options.age) || options.age < CHALLENGE_WIDGET_RENDER_GRACE) return 'defer';
     return 'reload';
+}
+
+/**
+ * Whether the current challenge document renders a control a human can interact with.
+ *
+ * The page only reports raw observations, this decides, so the rule is testable without a
+ * browser:
+ * - a control found by the in-page probe is authoritative, and so is a structural selector hit;
+ * - on a site which declared `AddClosedShadowRootWidget`, a Turnstile frame recorded in the
+ *   resource timeline (`…/turnstile/f/…`) proves the control is mounted even though a closed
+ *   shadow root hides it from every DOM query. Only the hidden `cf-turnstile-response` input
+ *   remains in the light DOM, which is why the check used to see "no control" on a page the
+ *   user was in the middle of clicking.
+ * @param options - The page's own observations plus the site's declaration.
+ */
+export function HasRenderedChallengeControl(options: { widget: boolean; turnstileFrame: number; selectorHit?: boolean; closedShadowRootWidget: boolean }): boolean {
+    if (options.widget || options.selectorHit) return true;
+    return options.closedShadowRootWidget && options.turnstileFrame > 0;
 }
 
 /**
@@ -237,7 +270,7 @@ const ChallengePageSelectors = [
  * - `widget`: a visible interactive control exists somewhere in this document — a Turnstile
  *   or captcha frame (matched by its source, in the light DOM, in a nested same-origin frame
  *   or inside a shadow root) or a rendered control (`input`, `label`, checkbox semantics,
- *   Turnstile wrapper). The interstitial reported on JapScan showed the clickable box while
+ *   Turnstile wrapper). A reported interstitial showed the clickable box while
  *   every selector above returned nothing, so the stalled-challenge reload kept resetting
  *   the very challenge the user was about to click.
  * - `frames`: number of child frames plus a compact inventory of every one of them (hidden
@@ -260,7 +293,7 @@ const ChallengePageSelectors = [
  * Exported so the unit tests can evaluate it against a fake DOM.
  */
 export const CHALLENGE_WIDGET_PROBE = `(() => {
-    const result = { widget: false, frames: '', dom: '', age: 0, announce: '' };
+    const result = { widget: false, turnstileFrame: 0, frames: '', dom: '', age: 0, announce: '' };
     try {
         result.age = Math.round(performance.now());
     } catch (error) {
@@ -414,8 +447,8 @@ export const CHALLENGE_WIDGET_PROBE = `(() => {
         return lines.join(' | ');
     };
     // A positioned element covering most of the viewport IS the blocking challenge UI even
-    // when it hosts no iframe and no form control: a site's own overlay (JapScan's security
-    // page, the #jc-overlay node) is a plain positioned layer, which is why every selector
+    // when it hosts no iframe and no form control: a site's own overlay (a security page
+    // drawn as a bare positioned layer) counts as one, which is why every selector
     // above misses it while the user is looking at something to click. Reloading that
     // document resets the control (the ReloadStalledCloudFlareChallenge reload loop), so a
     // covering layer counts as a widget, and names itself in "dom" for the console dump.
@@ -471,6 +504,20 @@ export const CHALLENGE_WIDGET_PROBE = `(() => {
             result.dom = describe(document);
         }
     }
+    // A Turnstile control mounted inside a **closed** shadow root is invisible to every query
+    // above (a closed root reports shadowRoot === null and its frame never reaches the light DOM),
+    // so only the hidden cf-turnstile-response input remains. The resource timeline still records
+    // the widget document, which is the only in-page evidence that a control exists.
+    try {
+        // Plain string matching: this code runs inside a template literal, where a regex would
+        // have to escape its slashes twice (the generated script then fails to parse).
+        result.turnstileFrame = performance.getEntriesByType('resource').filter(entry => {
+            const name = String(entry.name);
+            return name.indexOf('challenges.cloudflare.com') !== -1 && name.indexOf('/turnstile/f/') !== -1;
+        }).length;
+    } catch (error) {
+        errors.push('perf:' + error.message);
+    }
     let head = 'child=' + childFrames;
     if (errors.length) head += ' err=' + errors.join(' ');
     if (inventory.length) head += ' ' + inventory.join(' | ');
@@ -512,14 +559,23 @@ export abstract class FetchProvider {
      * @param request - ...
      */
     public async Fetch(request: Request): Promise<Response> {
-        try {
-            return await this.FetchCore(request);
-        } catch (error) {
-            if (IsCloudFlareChallengeError(error) && await this.RecoverFromChallenge(request)) {
-                console.warn('[KUMO] Fetch: retrying after challenge recovery for', request.url);
+        for (let attempt = 0; ; attempt++) {
+            try {
                 return await this.FetchCore(request);
+            } catch (error) {
+                if (!IsCloudFlareChallengeError(error) || attempt >= CHALLENGE_REPLAY_ATTEMPTS) {
+                    throw error;
+                }
+                // A clearance just issued can take a moment to become visible to the next
+                // request: the replay is what proves it, so it is worth more than one, spaced
+                // out. A single replay turned that race into a failed warm-up, and the 60 s
+                // quarantine which follows it, i.e. exactly "I validate, it comes back".
+                const recovered = await this.RecoverFromChallenge(request);
+                if (!recovered) {
+                    await Delay(BackoffDelay(attempt, CHALLENGE_REPLAY_DELAY, 2_000));
+                }
+                console.warn(`[KUMO] Fetch: replay ${attempt + 1}/${CHALLENGE_REPLAY_ATTEMPTS} after ${recovered ? 'challenge recovery' : 'the clearance cooldown'} for`, request.url);
             }
-            throw error;
         }
     }
 
@@ -534,6 +590,24 @@ export abstract class FetchProvider {
 
     /** Origin → start time [ms] of the last recovery attempt (cooldown guard). */
     readonly #challengeRecoveryStamps = new Map<string, number>();
+
+    /**
+     * Drops the challenge cooldown of the given {@link url}'s origin, once a request proved the
+     * session is unlocked.
+     *
+     * Without it a resolution left the cooldown behind: a genuine challenge met in the minute which
+     * followed was refused a window (`suppressed by cooldown`) and failed with no way to answer it -
+     * the reported loop for another reason. A challenge which was NOT resolved leaves the cooldown
+     * in place, so a session which is not unlocked cannot pop window after window.
+     * @param url - The URL whose origin was just proven unlocked.
+     */
+    protected ForgetChallengeCooldown(url: string): void {
+        try {
+            this.#challengeRecoveryStamps.delete(new URL(url).origin);
+        } catch {
+            // An unparsable URL never held a cooldown.
+        }
+    }
 
     /**
      * Resolves a Cloudflare challenge for the origin of the given {@link request} by opening the
@@ -595,12 +669,25 @@ export abstract class FetchProvider {
             const data = await response.arrayBuffer();
             const content = new TextDecoder().decode(data);
 
-            if (attempt === 0 && IsCloudFlareChallengePage(content) && await this.RecoverFromChallenge(request)) {
+            if (IsCloudFlareChallengePage(content)) {
+                if (attempt >= CHALLENGE_REPLAY_ATTEMPTS) {
+                    // Still the interstitial after every replay: the session is not unlocked, and
+                    // parsing that page would hand the caller an empty document dressed as a
+                    // success (the empty chapter list which then got cached for an hour).
+                    throw new Exception(R.FetchProvider_Fetch_CloudFlareChallenge, request.url);
+                }
                 // Cloudflare served its challenge page with a success status: recover through the
-                // site's challenge window and fetch the real document instead of parsing the interstitial.
-                console.warn('[KUMO] FetchHTML: challenge page detected, retrying after recovery for', request.url);
+                // site's challenge window, then replay - patiently, because the clearance can land
+                // a moment after the window reports its resolution.
+                const recovered = await this.RecoverFromChallenge(request);
+                await Delay(BackoffDelay(attempt, CHALLENGE_REPLAY_DELAY, 2_000));
+                console.warn(`[KUMO] FetchHTML: challenge page served again, replay ${attempt + 1}/${CHALLENGE_REPLAY_ATTEMPTS} after ${recovered ? 'challenge recovery' : 'the clearance cooldown'} for`, request.url);
                 continue;
             }
+
+            // A real document: the session is proven unlocked, so the cooldown of the next challenge
+            // starts from scratch instead of refusing the next window (see `ForgetChallengeCooldown`).
+            this.ForgetChallengeCooldown(request.url);
 
             let document = new DOMParser().parseFromString(content, mime);
 
@@ -1071,6 +1158,43 @@ export abstract class FetchProvider {
     }
 
     /**
+    /**
+     * Replays the target request through the session the connector itself uses (the platform
+     * fetch, which carries the shared session's cookies), and reports what that session is served.
+     *
+     * This is the challenge poller's only judge: it observes the one thing no heuristic can fake,
+     * and it is the very request the user's own retry will make.
+     * @param url - The target which decides the round.
+     * @returns `'clean'` when the real document is served, `'challenge'` when the answer is still
+     * a rejection (`403`, `cf-mitigated: challenge`, interstitial markup), `'unknown'` when the
+     * probe could not observe anything (an error which is not a rejection).
+     */
+    protected async ProbeChallengeContent(url: string): Promise<ChallengeContentVerdict> {
+        try {
+            const response = await this.FetchCore(new Request(url, {
+                cache: 'no-store',
+                headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' },
+            }));
+            const mitigated = [ response.headers.get('CF-Mitigated'), response.headers.get('X-Vercel-Mitigated') ]
+                .some(value => /challenge/i.test(value ?? ''));
+            if (mitigated || response.status === 403) {
+                return 'challenge';
+            }
+            if (IsCloudFlareChallengePage(await response.text())) {
+                return 'challenge';
+            }
+            // The proof that this origin's session is unlocked: its challenge cooldown is dropped so a
+            // challenge met a moment later opens its window at once instead of being refused for a
+            // minute (see `RecoverFromChallenge`).
+            this.ForgetChallengeCooldown(url);
+            return 'clean';
+        } catch (error) {
+            // The platform fetch throws on a rejected request: that rejection IS the observation.
+            return IsCloudFlareChallengeError(error) ? 'challenge' : 'unknown';
+        }
+    }
+
+    /**
      * Polls a Cloudflare challenge page and reloads it when the challenge is "managed" (no real widget rendered)
      * and a cf_clearance cookie is already present. This works around stalls where the page stays on
      * "Just a moment..." indefinitely because the invisible challenge never auto-resolves.
@@ -1115,7 +1239,7 @@ export abstract class FetchProvider {
                 const isChallenge = titleHit || bodyHit || !!selectorHit;
                 const why = [ titleHit && 'title', bodyHit && 'body', selectorHit && 'sel:' + selectorHit ].filter(Boolean).join('+');
                 // The clickable Turnstile checkbox ("Vérifiez que vous êtes humain") can be
-                // rendered outside the interstitial markup above (JapScan's security page):
+                // rendered outside the interstitial markup above (a site's security page):
                 // without the deep probe the page looked widget-less, so the stalled-challenge
                 // reload kept resetting the very challenge the user was about to click,
                 // while Cloudflare rotated cf_clearance on every load (false "solved" signal).
@@ -1123,10 +1247,12 @@ export abstract class FetchProvider {
                 // document really is a challenge; its frame/element inventory feeds the poll
                 // trace, and "age" tells how long this document has existed (see the render
                 // grace in doCheck below).
-                const probe = isChallenge ? ${CHALLENGE_WIDGET_PROBE} : { widget: false, frames: '', dom: '', age: 0, announce: '' };
+                const probe = isChallenge ? ${CHALLENGE_WIDGET_PROBE} : { widget: false, turnstileFrame: 0, frames: '', dom: '', age: 0, announce: '' };
                 return {
                     isChallenge,
-                    hasRealWidget: probe.widget || !!document.querySelector('${ChallengeWidgetSelectors}'),
+                    widget: probe.widget,
+                    turnstileFrame: probe.turnstileFrame,
+                    selectorHit: !!document.querySelector('${ChallengeWidgetSelectors}'),
                     frames: probe.frames,
                     dom: probe.dom,
                     age: probe.age,
@@ -1141,6 +1267,9 @@ export abstract class FetchProvider {
         // may restart the document (reason (b) below). Scoped to the current document: a control
         // seen on a replaced document says nothing about what the user can click here.
         let widgetEverSeen = false;
+        // One line per window when a solved challenge is deliberately left alone, so the trace
+        // explains the absence of a reload instead of looking like a missed check.
+        let rotationReported = false;
         let lastAge: number | undefined = undefined;
 
         const doCheck = async () => {
@@ -1148,11 +1277,22 @@ export abstract class FetchProvider {
             try {
                 const result = await win.ExecuteScript<{
                     isChallenge: boolean;
-                    hasRealWidget: boolean;
+                    widget: boolean;
+                    turnstileFrame?: number;
+                    selectorHit: boolean;
                     frames?: string;
                     dom?: string;
                     age?: number;
                 }>(checkScript);
+                // Raw signals in, decision here: a Turnstile mounted in a closed shadow root is
+                // invisible to every DOM query, so its frame in the resource timeline is the only
+                // evidence that a control is waiting for a click (see the site declaration).
+                const hasRealWidget = HasRenderedChallengeControl({
+                    widget: !!result?.widget,
+                    turnstileFrame: result?.turnstileFrame ?? 0,
+                    selectorHit: !!result?.selectorHit,
+                    closedShadowRootWidget: HasClosedShadowRootWidget(url),
+                });
 
                 // The probe's age is the current document's own clock (performance.now), so it
                 // goes back on every navigation - including the reloads issued below.
@@ -1160,44 +1300,46 @@ export abstract class FetchProvider {
                     if (lastAge !== undefined && result.age < lastAge) widgetEverSeen = false;
                     lastAge = result.age;
                 }
-                if (result?.hasRealWidget) widgetEverSeen = true;
+                if (hasRealWidget) widgetEverSeen = true;
 
-                if (result?.isChallenge && !result?.hasRealWidget) {
+                if (result?.isChallenge && !hasRealWidget) {
                     // Two independent reasons to restart the document, both still gated by the
                     // render grace (see PlanStalledChallengeReload):
                     //  (a) NO control was ever rendered here. Once the render grace has elapsed
                     //      there is nothing a reload could reset, so the reload is deterministic.
-                    //      The previous gate relied solely on a fresh cf_clearance, which on
-                    //      JapScan alternates between two cookie values (trace `clr=reappeared`)
+                    //      The previous gate relied solely on a fresh cf_clearance, which can
+                    //      alternate between two cookie values (trace `clr=reappeared`)
                     //      and therefore matched only about half of the checks - the reload never
                     //      fired at all (trace `nav=0` on a 20 s old challenge document).
                     //  (b) the documented stall: this document issued a NEW cf_clearance while
                     //      staying on the challenge (Cloudflare rotates without redirecting).
                     let clearance = '';
                     let freshClearance = false;
-                    if (widgetEverSeen) {
-                        // NOTE: `cf_clearance` is httpOnly, so `document.cookie` can never see it.
-                        // Read the cookie through the debugger (CDP) instead - same session, httpOnly visible.
-                        const read = await this.ReadClearance(win, url);
-                        if (read === undefined) {
-                            // Debugger not ready (navigation just happened): retry on the next cycle
-                            // instead of falling back to a baseline-less (and thus harmful) reload.
-                            return;
-                        }
-                        if (clearanceBaseline === undefined) {
-                            // First successful read establishes the baseline for this document.
-                            clearanceBaseline = read;
-                            return;
-                        }
-                        clearance = read;
-                        freshClearance = !!read && read !== clearanceBaseline && read !== budget.lastReloadedClearance;
+                    // Read on every check, not only once a control was seen: on a page whose widget
+                    // lives in a closed shadow root the DOM never shows a control, so a validation
+                    // done by hand used to be invisible and the reload wiped it. `cf_clearance` is
+                    // httpOnly, so `document.cookie` can never see it; the debugger (CDP) reads it
+                    // from the same session.
+                    const read = await this.ReadClearance(win, url);
+                    if (read === undefined) {
+                        // Debugger not ready (navigation just happened): retry on the next cycle
+                        // instead of falling back to a baseline-less (and thus harmful) reload.
+                        return;
                     }
+                    if (clearanceBaseline === undefined) {
+                        // First successful read establishes the baseline for this document.
+                        clearanceBaseline = read;
+                        return;
+                    }
+                    clearance = read;
+                    freshClearance = !!read && read !== clearanceBaseline && read !== budget.lastReloadedClearance;
                     const plan = PlanStalledChallengeReload({
                         isChallenge: result.isChallenge,
-                        hasRealWidget: !!result.hasRealWidget,
+                        hasRealWidget,
                         widgetEverSeen,
                         age: result.age,
                         freshClearance,
+                        freshClearanceIsConclusive: IsClearanceRotationConclusive(url),
                         remaining: budget.remaining
                     });
                     if (plan === 'defer') {
@@ -1222,6 +1364,11 @@ export abstract class FetchProvider {
                         } finally {
                             budget.reloadInFlight = false;
                         }
+                    }
+                    if (plan === 'wait' && freshClearance && IsClearanceRotationConclusive(url) && !rotationReported) {
+                        rotationReported = true;
+                        console.warn('[KUMO] StalledChallenge: cf_clearance rotated by this document (challenge solved), no reload for', url);
+                        invocations.push({ name: 'StalledChallengeReloadWithheld', info: 'cf_clearance rotated by this document: the challenge is solved, a reload would reset it' });
                     }
                 }
             } catch {
@@ -1257,7 +1404,7 @@ export abstract class FetchProvider {
     /**
      * Polls a window that was shown for an Interactive challenge until the challenge clears,
      * then runs the extraction script on the now-usable page. Used when the challenge resolves
-     * in place (no navigation) — e.g. JapScan's own `#jc-overlay` puzzle — so `DOMReady` never
+     * in place (no navigation) — e.g. a site's own overlay puzzle — so `DOMReady` never
      * fires again and the script would otherwise never run.
      */
     private async PollForChallengeResolution(
@@ -1268,6 +1415,7 @@ export abstract class FetchProvider {
         isSettled: () => boolean,
         stopPollers: (() => void)[],
         invocations: { name: string; info: string }[],
+        releaseNavigation: { used: boolean },
         baseline?: string
     ): Promise<void> {
         let pollerId: number;
@@ -1284,7 +1432,7 @@ export abstract class FetchProvider {
         // only a clearance issued from here on (a genuine change) may clear the poller.
         // Without this baseline the first CDP read always looked like a "change" and
         // `runScript()` fired while the user was still solving the challenge, closing
-        // the window mid-validation (the CrunchyScan reload bug, same root cause).
+        // the window mid-validation (the reload bug, same root cause).
         // The caller passes the value read at DOMReady (same source as
         // `ReloadStalledCloudFlareChallenge`): `''` means "read fine, no cookie yet" — a
         // clearance appearing later is then a genuine change. `undefined` (the read failed)
@@ -1294,12 +1442,11 @@ export abstract class FetchProvider {
         // `cf_clearance` cookies scoped to the same URL can alternate between two CDP reads)
         // must be told apart from a genuinely new one, otherwise every round looks like a solve.
         const seenClearances = new Set<string>(lastClearance ? [lastClearance] : []);
-        // Time [ms] at which a `cf_clearance` change was held back because the challenge document
-        // was still current; drives the bounded wait in `PlanScriptInjection`.
-        let cookieSolvedAt: number | undefined;
         // `age` of the previous round: when it goes down the document was replaced (site-side
         // navigation or self-reload) and not by us — see `cfNav` in the poll trace.
         let lastDocumentAge: number | undefined;
+        // Site verdict of the previous round: its transition to `None` accelerates a probe.
+        let lastSiteState: string | undefined;
         let navigations = 0;
         const MAX_POLL_ATTEMPTS = 40;
         const poll = async () => {
@@ -1309,19 +1456,29 @@ export abstract class FetchProvider {
                 return;
             }
             let cleared = false;
-            // Which of the two conditions below is holding the round back, logged every
+            // What the round observed, and which observation holds it back - logged every
             // round. This loop is the only gate between "the user solved the challenge"
             // and the extraction script starting, and it used to be completely silent:
             // a poller that never concluded left Media.Update() hanging until the 300 s
             // task timeout with nothing in the log to explain why (Volume 22, 28 sept.).
             let cfIsChallenge = '-', cfWidget = '-', siteState = '-', clearanceNote = '-', cfFrames = '-', cfDom = '-', cfAge = '-', cfWhy = '-', cfAnnounce = '-', cfNav = '-', cfCdpFrames = '-';
+            // Which observation is holding the round back: the content probe is still served the
+            // challenge, the interstitial explains the wait, or the probe observed nothing.
+            let blockedBy = 'unknown';
+            // What the content probe answered this round (`skipped` when it did not run): it is
+            // the judge, so its verdict is the first thing the trace has to show.
+            let contentNote = 'skipped';
+            // Accelerators: a genuinely new clearance, or the site declaring itself done, makes
+            // the round probe instead of waiting for the next scheduled one. They never decide.
+            let clearanceAccelerated = false;
+            let siteAccelerated = false;
             try {
                 const cloudflare = await win.ExecuteScript<{ isChallenge: boolean; hasRealWidget: boolean; frames?: string; dom?: string; age?: number; announce?: string; why?: string }>(cloudflareDetectionScript);
                 cfIsChallenge = String(cloudflare?.isChallenge);
                 cfWidget = String(cloudflare?.hasRealWidget);
                 // Inventory of the frames and of the visible challenge-looking elements: it is
                 // the only way a widget the probes still miss can identify itself in the console
-                // dump (it is what turned `widget=false` on JapScan's clickable checkbox into a
+                // dump (it is what turned `widget=false` on a clickable-checkbox page into a
                 // diagnosable fact instead of a bare boolean).
                 cfFrames = cloudflare?.frames ? cloudflare.frames : '-';
                 cfDom = cloudflare?.dom ? cloudflare.dom : '-';
@@ -1364,72 +1521,68 @@ export abstract class FetchProvider {
                         cfCdpFrames = 'err:' + (error?.message ?? error);
                     }
                 }
-                // A Turnstile widget disappearing from the DOM means the challenge was solved,
-                // even if residual challenge text remains in the body (e.g. MangaFire).
-                // Do not treat a challenge with no detectable widget as solved immediately:
-                // CrunchyScan renders Turnstile in a child frame, while JapScan may render its
-                // own overlay asynchronously. The cookie check below is the authoritative signal.
-                const widgetGone = cloudflare?.isChallenge && !cloudflare?.hasRealWidget && !/crunchyscan\.org|japscan\./i.test(url);
-                // Always run site-specific detection (JapScan overlay, CrunchyScan subframe, etc.)
+                // The site's own detection always runs: it is an accelerator and a trace field,
+                // never a judge (see `EvaluateChallengeRound`), so a stale flag can no longer pin
+                // the window the way it did when it was part of the resolution condition.
                 const antiScraping = await CheckAntiScrapingDetection(win, url);
                 siteState = String(FetchRedirection[antiScraping]);
-                // Turnstile widget gone = CF solved. Site detection resolved = site own challenge solved.
-                cleared = widgetGone || cloudflare?.isChallenge !== true && antiScraping === FetchRedirection.None;
-                // Subframe / interactive Turnstile: DOM parent may never see the widget cleared.
-                // Detect resolution via cf_clearance cookie change through CDP, with a short
-                // timeout so we never block the loading screen if the debugger is not ready.
-                if (!cleared) {
-                    // Retry the CDP cookie read with backoff: the debugger is often not
-                    // ready right after the window opens, and a transient failure must not
-                    // cost the whole poll cycle.
-                    for (let attempt = 0; attempt < 3 && !cleared; attempt++) {
-                        // `undefined` = the read itself failed (retry); '' = read fine, no cookie.
-                        const current = await this.ReadClearance(win, url, 5_000);
-                        if (current === undefined) {
-                            clearanceNote = 'read-failed';
-                            if (attempt < 2) await Delay(BackoffDelay(attempt, 500, 2_000));
-                            continue;
-                        }
-                        const firstRead = lastClearance === undefined;
-                        const next = NextClearanceState(lastClearance, current, seenClearances);
-                        lastClearance = next.baseline;
-                        if (firstRead) {
-                            // Whatever was already there proves nothing (see `lastClearance`).
-                            invocations.push({ name: 'CfClearanceBaseline', info: `baseline established (present=${next.baseline.length > 0})` });
-                            clearanceNote = `baseline:${next.baseline.length}`;
-                            break; // Nothing can be "changed" until a later read.
-                        }
-                        if (next.changed) {
-                            if (next.reappeared) {
-                                // Churn, not a solve: the value cycled back to one this poller
-                                // already read. It neither clears the round nor starts a hold, and
-                                // the trace shows it as `clr=reappeared`.
-                                clearanceNote = 'reappeared';
-                            } else {
-                                cleared = true;
-                                clearanceNote = 'changed';
-                                invocations.push({ name: 'CfClearanceDetected', info: `cf_clearance cookie changed via CDP, challenge resolved` });
-                            }
-                            break;
-                        }
-                        // Unchanged: keep waiting for a genuine new clearance.
-                        clearanceNote = `unchanged:${current.length}`;
-                        if (attempt < 2) await Delay(BackoffDelay(attempt, 500, 2_000));
-                    }
+                // A clearance this document did not already hold makes the round probe right away
+                // instead of on the next scheduled round. It is an accelerator: the judge is the
+                // probe below, because Cloudflare rotates `cf_clearance` DURING the challenge.
+                const current = await this.ReadClearance(win, url, 5_000);
+                if (current === undefined) {
+                    clearanceNote = 'read-failed';
                 } else {
-                    clearanceNote = 'skipped';
+                    const firstRead = lastClearance === undefined;
+                    const next = NextClearanceState(lastClearance, current, seenClearances);
+                    lastClearance = next.baseline;
+                    if (firstRead) {
+                        // Whatever was already there proves nothing (see `lastClearance`).
+                        invocations.push({ name: 'CfClearanceBaseline', info: `baseline established (present=${next.baseline.length > 0})` });
+                        clearanceNote = `baseline:${next.baseline.length}`;
+                    } else if (next.changed && !next.reappeared) {
+                        clearanceAccelerated = true;
+                        clearanceNote = 'changed';
+                    } else {
+                        clearanceNote = next.reappeared ? 'reappeared' : `unchanged:${next.baseline.length}`;
+                    }
                 }
+                // The site declaring itself done is the other accelerator, for the same reason.
+                if (antiScraping === FetchRedirection.None && lastSiteState !== undefined && lastSiteState !== 'None') {
+                    siteAccelerated = true;
+                }
+                lastSiteState = siteState;
+                // The probe is the judge: it replays the target request through the shared session.
+                // A window which left the interstitial is the third accelerator: the session may
+                // have just been released, so the proof is worth asking for right now.
+                const probeDue = pollAttempts % CONTENT_PROBE_PERIOD === 1 || clearanceAccelerated || siteAccelerated || cloudflare?.isChallenge !== true;
+                clearanceAccelerated = false;
+                siteAccelerated = false;
+                const content: ChallengeContentVerdict = probeDue ? await this.ProbeChallengeContent(url) : 'unknown';
+                contentNote = probeDue ? content : 'skipped';
+                if (probeDue) {
+                    invocations.push({ name: 'ContentProbe', info: `replayed the target request through the shared session: ${content}` });
+                }
+                const round = EvaluateChallengeRound({
+                    isChallenge: cloudflare?.isChallenge === true,
+                    content,
+                    interstitialRetained: IsInterstitialRetainedAfterRelease(url),
+                });
+                cleared = round.cleared;
+                blockedBy = round.blockedBy;
             } catch (error) {
                 clearanceNote = `error:${error?.message ?? error}`;
+                blockedBy = 'error';
                 if (error?.message?.includes("Failed to find window") || pollAttempts > 5) {
                     console.warn("[KUMO] PollForChallengeResolution: stopping poller for", url, error?.message);
                     return;
                 }
             } finally {
                 // `cf`/`widget` = Cloudflare's own detection, `site` = the connector's
-                // (None/Automatic/Interactive), `clr` = why the cookie check did or did
-                // not settle it (`reappeared` = a value cycling back between reads, churn
-                // rather than a solve), `cleared` = whether the extraction script was started.
+                // (None/Automatic/Interactive), `clr` = what the clearance accelerator saw
+                // (`reappeared` = a value cycling back between reads, churn rather than a
+                // solve), `proof` = the content probe's verdict (`skipped` when this round did
+                // not probe), `cleared` = whether the extraction script was started.
                 // `frames`/`age` = what the widget probe saw in the challenge document (child
                 // frames + their sources, milliseconds since the load); `cdpFrames` = the same
                 // question asked to the debugger, which reaches frames no DOM query can see;
@@ -1441,23 +1594,32 @@ export abstract class FetchProvider {
                 const diagnostic = cfIsChallenge === 'true'
                     ? ` frames=${cfFrames} age=${cfAge} nav=${cfNav} why=${cfWhy} announce=${cfAnnounce}${cfWidget === 'false' ? ` dom=${cfDom}` : ''}${cfWidget === 'false' && cfCdpFrames !== '-' ? ` cdpFrames=${cfCdpFrames}` : ''}`
                     : '';
-                console.warn(`[KUMO] poll#${pollAttempts} cf=${cfIsChallenge} widget=${cfWidget}${diagnostic} site=${siteState} clr=${clearanceNote} cleared=${cleared}`);
+                console.warn(`[KUMO] poll#${pollAttempts} cf=${cfIsChallenge} widget=${cfWidget}${diagnostic} site=${siteState} clr=${clearanceNote} proof=${contentNote} cleared=${cleared} blocked=${blockedBy}`);
             }
-            // A genuine cookie change can still point at the challenge document (navigation not
-            // committed yet, overlay removed in place moments later, or a change caused by a
-            // previous window's solve): hold the script back until the real page is current.
-            const plan = PlanScriptInjection(cleared, clearanceNote, cookieSolvedAt, Date.now());
-            if (plan.action === 'hold') {
-                console.warn('[KUMO] poll: cf_clearance changed but the challenge is still the current document, waiting for it to be replaced for', url);
-                invocations.push({ name: 'CfClearanceHold', info: `cf_clearance changed while the challenge page was still loaded, waiting up to ${COOKIE_CLEARANCE_DOM_GRACE}ms for the navigation` });
-            } else if (plan.action === 'force') {
-                console.warn('[KUMO] poll: the challenge document was never replaced within the grace period, injecting the script anyway for', url);
-                invocations.push({ name: 'CfClearanceGraceExpired', info: `challenge still current ${COOKIE_CLEARANCE_DOM_GRACE}ms after the cf_clearance change, injecting anyway` });
-            }
-            cleared = plan.cleared;
-            cookieSolvedAt = plan.cookieSolvedAt;
             if (cleared) {
+                // The round is over: name the evidence in the same line as the decision, so the
+                // log shows what released the request without cross-reading the poll rounds.
+                console.warn(`[KUMO] poll#${pollAttempts} resolved: clr=${clearanceNote} proof=${contentNote} site=${siteState} blocked=none, running the extraction for`, url);
                 invocations.push({ name: "ChallengeResolved", info: "Interactive challenge cleared, running extraction script" });
+                // A clean proof does not mean this window shows the target: a managed challenge
+                // which never replaces its document leaves the window on the interstitial for good
+                // (the site declared it). Running the extraction here would read that interstitial
+                // and hand the caller an empty page - the reader shows nothing and the user starts
+                // over, which is the "I validate, it comes back" loop. Ask the window for the
+                // document it can now serve instead: the reload navigates to the target, and its
+                // `DOMReady` runs the script on that document (see `releaseNavigation` above).
+                if (cfIsChallenge === 'true' && !releaseNavigation.used) {
+                    releaseNavigation.used = true;
+                    invocations.push({ name: 'ChallengeReleasedNavigation', info: 'window still on the interstitial, loading the target document' });
+                    console.warn(`[KUMO] poll#${pollAttempts} released: the window still displays the interstitial, loading the target document for`, url);
+                    try {
+                        await win.ExecuteScript('window.location.reload()');
+                        return;
+                    } catch (error) {
+                        releaseNavigation.used = false;
+                        console.warn('[KUMO] challenge released navigation failed, running the extraction on the current document for', url, error?.message ?? error);
+                    }
+                }
                 try {
                     await runScript();
                 } catch (error) {
@@ -1593,13 +1755,19 @@ export abstract class FetchProvider {
         let scriptInFlight = false;
         /** Set when a main-frame navigation tore down the document an attempt was running in. */
         let redispatchOnNextDomReady = false;
+        /**
+         * Set while this window is being navigated to the target after the challenge was resolved
+         * on the content proof: the next `DOMReady` runs the script on that document instead of on
+         * the interstitial it was still displaying (see `PollForChallengeResolution`).
+         */
+        const releaseNavigation = { used: false };
 
         win.BeforeWindowNavigate.Subscribe(async uri => {
             invocations.push({ name: 'BeforeNavigate', info: `URL: ${uri.href}` });
             if (scriptInFlight) {
                 // A navigation destroys the execution context the script is running in: its
                 // `ExecuteScript` then never settles and the caller hangs until its budget
-                // expires (observed on JapScan, where the site navigates a few seconds after
+                // expires (observed in the field, where the site navigates a few seconds after
                 // the clearance is issued — right in the middle of the page extraction).
                 // Remember it so the next DOMReady can dispatch the script again on the
                 // document which replaces this one.
@@ -1610,11 +1778,11 @@ export abstract class FetchProvider {
         });
 
         const stopPollers: (() => void)[] = [];
-        // CrunchyScan's managed challenge can issue a fresh but unusable clearance on
-        // every reload. Allow one automatic retry only, then leave the window stable for
-        // a manual intervention instead of showing a visible challenge loop.
+        // The reload budget belongs to the site's own opt-in (`AddStalledChallengeReload`): a
+        // site whose managed challenge loops on every reload declares a smaller one, so the
+        // platform never has to recognise a hostname to protect it.
         const reloadBudget = {
-            remaining: /crunchyscan\.org/i.test(request.url) ? 1 : 3,
+            remaining: StalledChallengeReloadBudget(request.url),
             lastReloadedClearance: '',
             reloadInFlight: false,
         };
@@ -1623,7 +1791,7 @@ export abstract class FetchProvider {
         // Reloading with an UNCHANGED cookie can never unblock anything — the request that
         // produced the challenge already carried it, so Cloudflare just re-serves the same
         // page — but the reload RESETS an in-progress Turnstile, which is exactly the
-        // visible "flash loop" reported on CrunchyScan (and it silently voids a validation
+        // visible "flash loop" reported in the field (and it silently voids a validation
         // the user is about to complete by hand). Only a clearance issued by the CURRENT
         // document (the real "solved but never redirected" stall) may trigger a reload ONCE
         // A CONTROL HAS BEEN SEEN; when nothing was ever rendered there is no Turnstile to
@@ -1668,11 +1836,11 @@ export abstract class FetchProvider {
                 const attempt = ++scriptAttempts;
                 scriptInFlight = true;
                 const startedAt = Date.now();
-                // Announce the injection: when a reader timeout leaves no `[JapScan]` line behind,
+                // Announce the injection: when a reader timeout leaves no connector trace line behind,
                 // this tells whether the extraction script was ever executed or never reached.
                 console.warn(`[KUMO] runScript: executing attempt=${attempt} for`, request?.url);
                 try {
-                    // Some readers (e.g. JapScan) only paint their pages once the window is
+                    // Some readers only paint their pages once the window is
                     // actually visible (IntersectionObserver/lazy loaders pause in a hidden
                     // window). Show the window before running the extraction script.
                     if (show) {
@@ -1724,7 +1892,7 @@ export abstract class FetchProvider {
                 invocations.push({ name: 'DOMReady', info: `Window: ${win}` });
                 // A navigation creates a new DOMReady while the previous challenge poller may
                 // still be waiting. Keep only the poller for the current document; otherwise
-                // several reload timers race and make CrunchyScan appear to loop forever.
+                // several reload timers race and make the window appear to loop forever.
                 for (const stop of stopPollers) {
                     stop();
                 }
@@ -1742,6 +1910,18 @@ export abstract class FetchProvider {
                     settled = false;
                     invocations.push({ name: 'ScriptRecovery', info: `Document replaced while attempt=${scriptAttempts} was pending, re-dispatching` });
                     console.warn(`[KUMO] runScript: document replaced while attempt=${scriptAttempts} was pending, re-dispatching for`, request?.url);
+                }
+
+                // The challenge was resolved on the content proof while this window still
+                // displayed the interstitial, and `PollForChallengeResolution` navigated it to the
+                // target: the document which just loaded is the page the proof saw, so the
+                // extraction runs here instead of on a document which holds no content.
+                if (releaseNavigation.used) {
+                    releaseNavigation.used = false;
+                    invocations.push({ name: 'ChallengeReleasedNavigation', info: 'target document loaded, running the script on it' });
+                    console.warn('[KUMO] runScript: target document loaded after the challenge release, running the script for', request?.url);
+                    await runScript();
+                    return;
                 }
 
                 // Site access refusals must be surfaced before challenge handling or extraction;
@@ -1779,6 +1959,10 @@ export abstract class FetchProvider {
                 // The challenge may auto-resolve (and thus navigate) right around the grace delay, which
                 // tears down the execution context and makes `ExecuteScript` fail. Poll the read-only
                 // Cloudflare check until the page settles instead of giving up on the first navigation race.
+                // Injected as a literal: the script below runs inside the page, where the site
+                // declarations are not available. Only a site which declared a closed-shadow-root
+                // widget has its resource timeline counted (see HasRenderedChallengeControl).
+                const countsClosedShadowRootWidget = HasClosedShadowRootWidget(request.url);
                 const cloudflareDetectionScript = `
                     (() => {
                         const title = (document.title || '').toLowerCase();
@@ -1808,15 +1992,19 @@ export abstract class FetchProvider {
                         // clickable control (nested frame, shadow root, plain checkbox), a visible
                         // one means the user can solve it — never reload it, and keep the window
                         // interactive instead of treating it as an auto-resolving challenge.
-                        const probe = isChallenge ? ${CHALLENGE_WIDGET_PROBE} : { widget: false, frames: '', dom: '', age: 0, announce: '' };
-                        const hasRealWidget = probe.widget || !!document.querySelector('${ChallengeWidgetSelectors}');
+                        const probe = isChallenge ? ${CHALLENGE_WIDGET_PROBE} : { widget: false, turnstileFrame: 0, frames: '', dom: '', age: 0, announce: '' };
+                        // A closed shadow root hides the Turnstile frame from every DOM query on this
+                        // site, so the frame recorded in the resource timeline is the proof that a
+                        // control is mounted - and that the window must stay interactive.
+                        const countedFrame = ${countsClosedShadowRootWidget ? 'probe.turnstileFrame' : '0'};
+                        const hasRealWidget = probe.widget || countedFrame > 0 || !!document.querySelector('${ChallengeWidgetSelectors}');
                         return { isChallenge, hasRealWidget, frames: probe.frames, dom: probe.dom, age: probe.age, announce: probe.announce, why };
                     })()
                 `;
 
                 let cloudflare: { isChallenge: boolean; hasRealWidget: boolean; frames?: string; dom?: string; age?: number; announce?: string; why?: string } | undefined;
                 // The grace delay above protects Cloudflare's proof phase. Do not keep
-                // probing for 20 seconds after it: CrunchyScan needs its visible window
+                // probing for 20 seconds after it: a fork-handled reader needs its visible window
                 // before the caller's listing timeout expires. Retry transient navigation
                 // races with exponential backoff instead of a fixed delay.
                 for (let attempt = 0; attempt < 4 && cloudflare === undefined; attempt++) {
@@ -1828,9 +2016,9 @@ export abstract class FetchProvider {
                 }
 
                 // Site-specific anti-scraping detections are authoritative: they know the challenge
-                // mechanics of their own site (e.g. CrunchyScan's Turnstile lives in a subframe and
-                // never shows a widget in the parent DOM, JapScan's #jc-overlay puzzle, MangaLink's
-                // reCAPTCHA form). Run them BEFORE the generic DOM heuristic, otherwise a subframe
+                // mechanics of their own site (e.g. a Turnstile living in a subframe and never
+                // showing a widget in the parent DOM, an in-page overlay puzzle, a reCAPTCHA
+                // form). Run them BEFORE the generic DOM heuristic, otherwise a subframe
                 // challenge would be misclassified as Automatic and the interactive window (which is
                 // what actually issues the session cookie) would never open.
                 try {
@@ -1872,22 +2060,21 @@ export abstract class FetchProvider {
                         }
                     }, 150_000);
                     await win.Show();
-                    // In-place challenges (e.g. JapScan's `#jc-overlay` puzzle) resolve without
+                    // In-place challenges (e.g. a site's own overlay puzzle) resolve without
                     // a navigation, so DOMReady never fires again and the extraction script would
                     // never run. Poll until the challenge clears, then run the script on the
                     // now-usable reader page.
-                    this.PollForChallengeResolution(win, request.url, cloudflareDetectionScript, runScript, () => settled, stopPollers, invocations, clearanceBaseline);
+                    this.PollForChallengeResolution(win, request.url, cloudflareDetectionScript, runScript, () => settled, stopPollers, invocations, releaseNavigation, clearanceBaseline);
                 };
 
                 const enterAutomatic = () => {
                     // A managed Cloudflare challenge can require a VISIBLE window to issue its
-                    // clearance (JapScan: `LESSONS.md` "JapScan et CrunchyScan ont besoin de cette
-                    // fenêtre"; CrunchyScan: the cookie is only issued while shown). Fork-handled
-                    // sites therefore all show the window before polling — the behaviour restored
-                    // by `1bb8d2fc1`, which the `enterAutomatic` refactor of `1dfea5555` had lost
-                    // (its comment scoped visibility to the stalled-reload opt-in only, leaving
-                    // JapScan backgrounded: the challenge then never resolves → timeout → the
-                    // caller retries → new window → visible loop).
+                    // clearance (the cookie is only handed out while the window is shown). Fork-
+                    // handled sites therefore all show the window before polling — the behaviour
+                    // restored by `1bb8d2fc1`, which the `enterAutomatic` refactor of `1dfea5555`
+                    // had lost (its comment scoped visibility to the stalled-reload opt-in only,
+                    // leaving the window backgrounded: the challenge then never resolves →
+                    // timeout → the caller retries → new window → visible loop).
                     if (ShouldUseForkChallengeHandling(request.url)) {
                         void win.Show().then(() => this.PollForChallengeResolution(
                             win,
@@ -1897,6 +2084,7 @@ export abstract class FetchProvider {
                             () => settled,
                             stopPollers,
                             invocations,
+                            releaseNavigation,
                             clearanceBaseline,
                         ));
                     }
@@ -1911,9 +2099,9 @@ export abstract class FetchProvider {
                         break;
                     default:
                         // Site-specific challenges may be rendered asynchronously, AFTER the
-                        // DOMReady that triggered this classification: JapScan's own anti-bot
+                        // DOMReady that triggered this classification: the site's own anti-bot
                         // decides via an AJAX call (a few seconds after the page loaded) whether
-                        // its `#jc-overlay` puzzle is required — typically on the SECOND reader
+                        // its overlay puzzle is required — typically on the SECOND reader
                         // request in a row (e.g. downloading one volume and immediately asking
                         // for the next one). A single detection at DOMReady therefore reports
                         // `None` too early and the extraction starts on a page that is about to

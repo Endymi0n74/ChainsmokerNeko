@@ -1,6 +1,6 @@
 {
     "name": "hakuneko-web",
-    "version": "3.0.46",
+    "version": "3.0.47",
     "type": "module",
     "engines": {
         "node": ">=24.0.0",

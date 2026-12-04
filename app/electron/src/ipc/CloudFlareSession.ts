@@ -80,9 +80,18 @@ export class CloudFlareSession {
         }
         for (const cookie of snapshot.cookies ?? []) {
             if (!cookie?.domain || !cookie?.value) continue;
+            const url = `https://${cookie.domain.replace(/^\./, '')}/`;
             try {
+                // A clearance already in the session is at least as fresh as the snapshot: it was
+                // issued (or kept) after the snapshot was written, e.g. by a challenge the user just
+                // solved. Re-injecting the snapshot's value over it would replace a working cookie
+                // with a possibly stale one — bound to another IP/user-agent — and the challenge would
+                // come back even though the session had just been validated.
+                const current = (await session.defaultSession.cookies.get({ url, name: ClearanceCookie }))
+                    .find(existing => existing.domain === cookie.domain && Boolean(existing.value));
+                if (current && current.value !== cookie.value) continue;
                 await session.defaultSession.cookies.set({
-                    url: `https://${cookie.domain.replace(/^\./, '')}/`,
+                    url,
                     name: ClearanceCookie,
                     value: cookie.value,
                     domain: cookie.domain,

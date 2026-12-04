@@ -93,6 +93,45 @@ describe('CloudFlareSession', () => {
             expect(details.expirationDate).toBeGreaterThan(Math.round(Date.now() / 1000));
         });
 
+        it('Should never overwrite the clearance already in the session', async () => {
+            // A clearance obtained by a challenge the user just solved is at least as fresh as
+            // the snapshot: re-injecting the snapshot's value over it brings back the challenge.
+            await fs.writeFile(path.join(userDataDir, 'cloudflare-clearance.json'), JSON.stringify({
+                version: 1,
+                savedAt: 1,
+                cookies: [
+                    { domain: '.crunchyscan.org', value: 'stale', path: '/', secure: true, httpOnly: true, sameSite: 'no_restriction' },
+                ],
+            }), 'utf-8');
+            vi.mocked(cookies.get).mockResolvedValue([
+                { name: 'cf_clearance', value: 'fresh', domain: '.crunchyscan.org', path: '/', secure: true, httpOnly: true, sameSite: 'no_restriction' },
+            ]);
+
+            await CloudFlareSession.Restore();
+
+            expect(vi.mocked(cookies.set)).not.toHaveBeenCalled();
+        });
+
+        it('Should still restore the domains missing from the session', async () => {
+            await fs.writeFile(path.join(userDataDir, 'cloudflare-clearance.json'), JSON.stringify({
+                version: 1,
+                savedAt: 1,
+                cookies: [
+                    { domain: '.crunchyscan.org', value: 'stale', path: '/', secure: true, httpOnly: true, sameSite: 'no_restriction' },
+                    { domain: '.mangafire.to', value: 'kept', path: '/', secure: true, httpOnly: true, sameSite: 'no_restriction' },
+                ],
+            }), 'utf-8');
+            vi.mocked(cookies.get).mockResolvedValue([
+                { name: 'cf_clearance', value: 'fresh', domain: '.crunchyscan.org', path: '/', secure: true, httpOnly: true, sameSite: 'no_restriction' },
+            ]);
+
+            await CloudFlareSession.Restore();
+
+            const set = vi.mocked(cookies.set);
+            expect(set).toHaveBeenCalledTimes(1);
+            expect(set).toHaveBeenCalledWith(expect.objectContaining({ domain: '.mangafire.to', value: 'kept' }));
+        });
+
         it('Should do nothing when no snapshot exists', async () => {
             await CloudFlareSession.Restore();
 

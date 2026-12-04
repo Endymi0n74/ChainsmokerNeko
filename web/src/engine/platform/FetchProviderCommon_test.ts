@@ -1,10 +1,11 @@
 import { vi, describe, expect, it, beforeEach, afterEach, type MockInstance } from 'vitest';
 import {
     MIN_CLEARANCE_LENGTH, NextClearanceState, NormalizeClearance, FetchProvider,
-    IsCloudFlareChallengeError, IsCloudFlareChallengePage, PlanScriptInjection, COOKIE_CLEARANCE_DOM_GRACE,
-    CHALLENGE_WIDGET_PROBE, CHALLENGE_WIDGET_RENDER_GRACE, PlanStalledChallengeReload,
+    IsCloudFlareChallengeError, IsCloudFlareChallengePage, CHALLENGE_REPLAY_ATTEMPTS,
+    CHALLENGE_WIDGET_PROBE, CHALLENGE_WIDGET_RENDER_GRACE, PlanStalledChallengeReload, HasRenderedChallengeControl,
+    EvaluateChallengeRound, type ChallengeContentVerdict,
 } from './FetchProviderCommon';
-import { AddForkChallengeHandling } from './ChallengeReload';
+import { AddForkChallengeHandling, AddInterstitialRetainedAfterRelease } from './ChallengeReload';
 import { Exception } from '../Error';
 import { EngineResourceKey as R, LocaleID } from '../../i18n/ILocale';
 import { Key } from '../SettingsGlobal';
@@ -25,7 +26,7 @@ import type { FeatureFlags } from '../FeatureFlags';
 }
 
 /** Receives the window double handed out to the fetch flow by the mocked factory below. */
-const harness = vi.hoisted(() => ({ window: undefined as unknown }));
+const harness = vi.hoisted(() => ({ window: undefined as unknown, antiScraping: 'None' as 'None' | 'Interactive' | 'Automatic' }));
 
 vi.mock('./RemoteBrowserWindow', () => ({
     CreateRemoteBrowserWindow: () => harness.window,
@@ -35,8 +36,11 @@ vi.mock('./AntiScrapingDetection', async importOriginal => {
     const original = await importOriginal<typeof AntiScrapingDetectionModule>();
     return {
         ...original,
-        // No challenge on the test pages: the flow goes straight to the script dispatch.
-        CheckAntiScrapingDetection: async () => original.FetchRedirection.None,
+        // The site's own anti-scraping verdict is driven per test through `harness`, so the
+        // poller can be exercised with a site which keeps asking for something after Cloudflare.
+        CheckAntiScrapingDetection: async () => harness.antiScraping === 'Interactive'
+            ? original.FetchRedirection.Interactive
+            : harness.antiScraping === 'Automatic' ? original.FetchRedirection.Automatic : original.FetchRedirection.None,
     };
 });
 
@@ -46,6 +50,10 @@ const SCRIPT_MARKER = '/*EXTRACT*/';
 // The flow under test only enters its fork path (challenge handling + script dispatch) for
 // sites which registered that handling. Register the test host the same way `JapScan.ts` does.
 AddForkChallengeHandling(/^https:\/\/(?:www\.)?japscan\./);
+
+// Mirror the connector declaration (see `JapScan.ts`): a clean content proof resolves this site
+// even while its interstitial is still displayed in the window.
+AddInterstitialRetainedAfterRelease(/^https:\/\/(?:www\.)?japscan\./);
 
 /** A realistic Cloudflare clearance (always well above the truncation guard). */
 const PERSISTED = `persisted-${'a'.repeat(MIN_CLEARANCE_LENGTH)}`;
@@ -162,63 +170,6 @@ describe('IsCloudFlareChallengeError', () => {
     });
 });
 
-describe('PlanScriptInjection', () => {
-
-    it('Should hold back a cookie change while the challenge document is still current', () => {
-        const plan = PlanScriptInjection(true, 'changed', undefined, 1_000);
-        expect(plan.action).toBe('hold');
-        expect(plan.cleared).toBe(false);
-        expect(plan.cookieSolvedAt).toBe(1_000);
-    });
-
-    it('Should keep the deadline of the first change while the clearance keeps changing', () => {
-        // Cloudflare rotates cf_clearance on every poll round while the challenge page sits
-        // (observed on JapScan: two rounds of the same document, 7340 ms and 11915 ms, both
-        // reporting a change). Restarting the grace on each of them made the hold endless: the
-        // injection never happened and the window ended on its own timeout instead of a result.
-        const first = PlanScriptInjection(true, 'changed', undefined, 1_000);
-        const churn = PlanScriptInjection(true, 'changed', first.cookieSolvedAt, 1_000 + COOKIE_CLEARANCE_DOM_GRACE - 1);
-        expect(churn.action).toBe('hold');
-        expect(churn.cleared).toBe(false);
-        expect(churn.cookieSolvedAt).toBe(1_000);
-    });
-
-    it('Should force the injection when the churn continues past the grace period', () => {
-        const plan = PlanScriptInjection(true, 'changed', 1_000, 1_000 + COOKIE_CLEARANCE_DOM_GRACE);
-        expect(plan.action).toBe('force');
-        expect(plan.cleared).toBe(true);
-        expect(plan.cookieSolvedAt).toBeUndefined();
-    });
-
-    it('Should inject immediately when the document itself cleared the challenge', () => {
-        // The cookie block is skipped on a DOM-cleared round, so the note is "skipped".
-        const plan = PlanScriptInjection(true, 'skipped', undefined, 1_000);
-        expect(plan.action).toBe('inject');
-        expect(plan.cleared).toBe(true);
-        expect(plan.cookieSolvedAt).toBeUndefined();
-    });
-
-    it('Should keep waiting while the hold is fresh and nothing else cleared the challenge', () => {
-        const plan = PlanScriptInjection(false, 'unchanged:40', 1_000, 1_000 + COOKIE_CLEARANCE_DOM_GRACE - 1);
-        expect(plan.action).toBe('wait');
-        expect(plan.cleared).toBe(false);
-        expect(plan.cookieSolvedAt).toBe(1_000);
-    });
-
-    it('Should force the injection once the grace period elapsed without a replacement', () => {
-        const plan = PlanScriptInjection(false, 'unchanged:40', 1_000, 1_000 + COOKIE_CLEARANCE_DOM_GRACE);
-        expect(plan.action).toBe('force');
-        expect(plan.cleared).toBe(true);
-        expect(plan.cookieSolvedAt).toBeUndefined();
-    });
-
-    it('Should not force anything when no cookie change is pending', () => {
-        const plan = PlanScriptInjection(false, 'baseline:0', undefined, Number.MAX_SAFE_INTEGER);
-        expect(plan.action).toBe('wait');
-        expect(plan.cleared).toBe(false);
-    });
-});
-
 describe('PlanStalledChallengeReload', () => {
 
     const CHALLENGED = { isChallenge: true, hasRealWidget: false, widgetEverSeen: false, age: CHALLENGE_WIDGET_RENDER_GRACE, freshClearance: false, remaining: 3 };
@@ -272,6 +223,22 @@ class FakeWindow {
     public readonly beforeNavigate: ((uri: URL) => Promise<null>)[] = [];
     public readonly injected: string[] = [];
     public readonly pending: { resolve: (value: unknown) => void, reject: (error: Error) => void }[] = [];
+    /** Whether the window currently shows the Cloudflare interstitial (driver of the poller). */
+    public challenge = false;
+    /** The `cf_clearance` this window's session holds, as the CDP cookie read would report it. */
+    public clearance = '';
+    /** Release navigations (`window.location.reload()`) this window was asked for. */
+    public reloads = 0;
+    /** Age of the displayed document, as the stalled-challenge check measures it (`performance.now`). */
+    public staleAge = 0;
+    /** Whether the challenge control is mounted in a closed shadow root: the DOM never shows it. */
+    public closedShadowWidget = false;
+    /** Whether a control the DOM can see is rendered on the displayed document at all. */
+    public domWidget = true;
+    /** How often this window's session clearance was read, the way the debugger reads it. */
+    public clearanceReads = 0;
+    /** Reader images the document serves once the challenge is gone. */
+    public readerLinks = [];
 
     public get DOMReady(): { Subscribe: (handler: () => Promise<void>) => void } {
         return {
@@ -302,7 +269,9 @@ class FakeWindow {
     }
 
     public async SendDebugCommand<T>(): Promise<T> {
-        return { cookies: [] } as unknown as T;
+        this.clearanceReads++;
+        const cookies = this.clearance ? [{ name: 'cf_clearance', value: this.clearance }] : [];
+        return { cookies } as unknown as T;
     }
 
     public ExecuteScript<T>(script: string): Promise<T> {
@@ -314,7 +283,51 @@ class FakeWindow {
             // The script under test hangs until the test settles it by hand.
             return new Promise<T>((resolve, reject) => this.pending.push({ resolve: value => resolve(value as T), reject }));
         }
-        // Challenge detection probes report "no challenge".
+        if (script.includes('window.location.reload()')) {
+            // The release navigation: the session is unlocked, so the reload serves the target
+            // document instead of the interstitial. The new load notifies `DOMReady`.
+            this.reloads++;
+            this.challenge = false;
+            void Promise.resolve().then(() => this.Load());
+            return Promise.resolve(undefined as unknown as T);
+        }
+        if (script.includes('/*READER*/')) {
+            // A reader extraction run on the document which is actually displayed: the
+            // interstitial holds none of the page images.
+            return Promise.resolve((this.challenge
+                ? { links: [], total: 0 }
+                : { links: this.readerLinks, total: this.readerLinks.length }) as unknown as T);
+        }
+        if (script.includes('selectorHit: !!document')) {
+            // The stalled-challenge check: the document read exactly as
+            // `ReloadStalledCloudFlareChallenge` reads it. `closedShadowWidget` models the Turnstile
+            // control JapScan mounts inside a closed shadow root: `document.querySelector` finds
+            // nothing, only the resource timeline shows the frame is loaded.
+            return Promise.resolve({
+                isChallenge: this.challenge,
+                widget: this.challenge && this.domWidget && !this.closedShadowWidget,
+                turnstileFrame: this.challenge && this.closedShadowWidget ? 1 : 0,
+                selectorHit: false,
+                frames: this.closedShadowWidget ? 'child=0' : '',
+                dom: '',
+                age: this.staleAge,
+                announce: '',
+                why: this.challenge ? 'title+body' : '',
+            } as unknown as T);
+        }
+        if (script.includes('const isChallenge = titleHit')) {
+            // The Cloudflare detection probe: reports whatever document the test set up.
+            return Promise.resolve({
+                isChallenge: this.challenge,
+                hasRealWidget: this.challenge,
+                why: this.challenge ? 'title' : '',
+                frames: '',
+                dom: '',
+                age: 0,
+                announce: '',
+            } as unknown as T);
+        }
+        // Any other probe reports "no challenge".
         return Promise.resolve({ isChallenge: false, hasRealWidget: false } as unknown as T);
     }
 
@@ -340,6 +353,43 @@ class TestProvider extends FetchProvider {
         throw new Error('not needed in this test');
     }
 }
+
+describe('EvaluateChallengeRound', () => {
+
+    it('Should forbid the resolution while an interstitial is displayed, whatever the proof says', () => {
+        // The default rule of the generic layer: the user is looking at that window, and closing it
+        // under a document which still asks for a click is the reported loop.
+        expect(EvaluateChallengeRound({ isChallenge: true, content: 'clean', interstitialRetained: false })).toEqual({ cleared: false, blockedBy: 'interstitial' });
+        // The proof still names what it saw: the target itself is still challenged.
+        expect(EvaluateChallengeRound({ isChallenge: true, content: 'challenge', interstitialRetained: false })).toEqual({ cleared: false, blockedBy: 'content' });
+        expect(EvaluateChallengeRound({ isChallenge: true, content: 'unknown', interstitialRetained: false })).toEqual({ cleared: false, blockedBy: 'interstitial' });
+    });
+
+    it('Should resolve a site which declared its interstitial can outlive the release, on the proof alone', () => {
+        expect(EvaluateChallengeRound({ isChallenge: true, content: 'clean', interstitialRetained: true })).toEqual({ cleared: true, blockedBy: 'none' });
+        // The declaration never overrides the proof itself, nor the lack of one.
+        expect(EvaluateChallengeRound({ isChallenge: true, content: 'challenge', interstitialRetained: true })).toEqual({ cleared: false, blockedBy: 'content' });
+        expect(EvaluateChallengeRound({ isChallenge: true, content: 'unknown', interstitialRetained: true })).toEqual({ cleared: false, blockedBy: 'interstitial' });
+    });
+
+    it('Should resolve as soon as no interstitial is displayed and the proof is clean', () => {
+        expect(EvaluateChallengeRound({ isChallenge: false, content: 'clean', interstitialRetained: false })).toEqual({ cleared: true, blockedBy: 'none' });
+    });
+
+    it('Should keep the round open while the target still answers with the challenge', () => {
+        // A rotated clearance and a site which declares itself done both land here.
+        for (const interstitialRetained of [false, true]) {
+            expect(EvaluateChallengeRound({ isChallenge: false, content: 'challenge', interstitialRetained })).toEqual({ cleared: false, blockedBy: 'content' });
+            expect(EvaluateChallengeRound({ isChallenge: true, content: 'challenge', interstitialRetained })).toEqual({ cleared: false, blockedBy: 'content' });
+        }
+    });
+
+    it('Should never clear a round on an observation it does not have', () => {
+        for (const interstitialRetained of [false, true]) {
+            expect(EvaluateChallengeRound({ isChallenge: false, content: 'unknown', interstitialRetained })).toEqual({ cleared: false, blockedBy: 'probe' });
+        }
+    });
+});
 
 describe('CHALLENGE_WIDGET_PROBE', () => {
 
@@ -473,12 +523,60 @@ describe('CHALLENGE_WIDGET_PROBE', () => {
     });
 });
 
-describe('FetchWindowPreloadScript (script recovery)', () => {
+describe('ProbeChallengeContent (the content proof)', () => {
 
+    const real = '<html><head><title>Blue Lock</title></head><body><div class="mangas-list"></div></body></html>';
+    const interstitial = '<html><head><script src="/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1"></script></head><body>Un instant…</body></html>';
+    const url = 'https://www.japscan.lol/mangas/?p=1';
+
+    /** Exposes the protected probe of the real provider over a scripted platform fetch. */
+    const createProbe = (responder: () => Response) => {
+        class ProbeProvider extends FetchProvider {
+            protected async FetchCore(): Promise<Response> {
+                return responder();
+            }
+            public async Probe(target: string): Promise<ChallengeContentVerdict> {
+                return this.ProbeChallengeContent(target);
+            }
+        }
+        const provider = new ProbeProvider();
+        provider.Initialize({ VerboseFetchWindow: { Value: false } } as unknown as FeatureFlags);
+        return provider;
+    };
+
+    it('Should report the real document as the proof the challenge is gone', async () => {
+        await expect(createProbe(() => new Response(real, { status: 200 })).Probe(url)).resolves.toBe('clean');
+    });
+
+    it('Should report a rejected status as still challenged', async () => {
+        await expect(createProbe(() => new Response('denied', { status: 403 })).Probe(url)).resolves.toBe('challenge');
+    });
+
+    it('Should report a cf-mitigated challenge header as still challenged', async () => {
+        await expect(createProbe(() => new Response(real, { status: 200, headers: { 'CF-Mitigated': 'challenge' } })).Probe(url)).resolves.toBe('challenge');
+    });
+
+    it('Should report an interstitial served with a success status as still challenged', async () => {
+        await expect(createProbe(() => new Response(interstitial, { status: 200 })).Probe(url)).resolves.toBe('challenge');
+    });
+
+    it('Should read the platform rejection as a challenge, not as a missing observation', async () => {
+        const provider = createProbe(() => { throw new Exception(R.FetchProvider_Fetch_Forbidden, url); });
+        await expect(provider.Probe(url)).resolves.toBe('challenge');
+    });
+
+    it('Should report an unrelated failure as no observation at all', async () => {
+        const provider = createProbe(() => { throw new Error('net::ERR_INTERNET_DISCONNECTED'); });
+        await expect(provider.Probe(url)).resolves.toBe('unknown');
+    });
+});
+
+describe('FetchWindowPreloadScript (script recovery)', () => {
     let warn: MockInstance<typeof console.warn>;
 
     beforeEach(() => {
         warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        harness.antiScraping = 'None';
     });
 
     afterEach(() => {
@@ -488,8 +586,8 @@ describe('FetchWindowPreloadScript (script recovery)', () => {
     const logged = (): string => warn.mock.calls.map(args => args.join(' ')).join('\n');
 
     /** Waits on native timers until the probe holds, and reports the whole state otherwise. */
-    const waitFor = async (label: string, probe: () => boolean, state: () => Record<string, unknown>): Promise<void> => {
-        for (let attempt = 0; attempt < 100; attempt++) {
+    const waitFor = async (label: string, probe: () => boolean, state: () => Record<string, unknown>, attempts = 100): Promise<void> => {
+        for (let attempt = 0; attempt < attempts; attempt++) {
             if (probe()) {
                 return;
             }
@@ -618,6 +716,7 @@ describe('Fetch (Cloudflare challenge recovery)', () => {
 
     beforeEach(() => {
         warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        harness.antiScraping = 'None';
     });
 
     afterEach(() => {
@@ -627,8 +726,8 @@ describe('Fetch (Cloudflare challenge recovery)', () => {
     const logged = (): string => warn.mock.calls.map(args => args.join(' ')).join('\n');
 
     /** Waits on native timers until the probe holds, reporting the log when it never does. */
-    const waitFor = async (label: string, probe: () => boolean, state: () => Record<string, unknown>): Promise<void> => {
-        for (let attempt = 0; attempt < 100; attempt++) {
+    const waitFor = async (label: string, probe: () => boolean, state: () => Record<string, unknown>, attempts = 250): Promise<void> => {
+        for (let attempt = 0; attempt < attempts; attempt++) {
             if (probe()) {
                 return;
             }
@@ -640,12 +739,16 @@ describe('Fetch (Cloudflare challenge recovery)', () => {
     const windowState = (fake: FakeWindow): Record<string, unknown> => ({
         domReady: fake.domReady.length,
         injected: fake.injected.length,
+        closed: fake.closed,
+        log: logged(),
     });
 
-    /** A native fetch which Cloudflare rejects until the test releases it. */
+    /** A provider whose native fetch Cloudflare rejects until the test releases it. */
     class BlockedProvider extends FetchProvider {
         public attempts = 0;
         public released = false;
+        /** What the content probe observes: the test's stand-in for the target's own answer. */
+        public proof: ChallengeContentVerdict = 'challenge';
         protected async FetchCore(): Promise<Response> {
             this.attempts++;
             if (!this.released) {
@@ -653,17 +756,39 @@ describe('Fetch (Cloudflare challenge recovery)', () => {
             }
             return new Response('<html><body>ok</body></html>', { status: 200 });
         }
+        protected async ProbeChallengeContent(): Promise<ChallengeContentVerdict> {
+            return this.proof;
+        }
     }
 
     /** Cloudflare challenge page served with HTTP 200 (structural markers only). */
     const CHALLENGE_PAGE = '<!DOCTYPE html><html><head><script src="/cdn-cgi/challenge-platform/h/b/orchestrate/chl_page/v1"></script></head><body><form id="challenge-form"></form></body></html>';
+    const REAL_PAGE = '<html><head></head><body>real</body></html>';
 
     const createProvider = <T extends FetchProvider>(provider: T): T => {
         provider.Initialize({ VerboseFetchWindow: { Value: false } } as unknown as FeatureFlags);
         return provider;
     };
 
-    it('Should resolve the challenge through the plugin window and retry the request', async () => {
+    /** The test environment has no DOM: a stand-in parser is enough to observe the replays. */
+    const withParser = async <T>(run: () => Promise<T>): Promise<T> => {
+        const DocumentParser = function (): unknown {
+            return {
+                parseFromString: () => ({
+                    head: { querySelector: () => null },
+                    body: { querySelectorAll: () => [] },
+                }),
+            };
+        };
+        vi.stubGlobal('DOMParser', DocumentParser);
+        try {
+            return await run();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    };
+
+    it('Should resolve the challenge through the plugin window and replay the request', async () => {
         const fake = new FakeWindow();
         harness.window = fake;
         const provider = createProvider(new BlockedProvider());
@@ -678,7 +803,7 @@ describe('Fetch (Cloudflare challenge recovery)', () => {
         expect(provider.attempts).toBe(2);
         expect(fake.opened).toBe(1);
         expect(fake.injected).toContain('true');
-        expect(logged()).toContain('retrying after challenge recovery');
+        expect(logged()).toContain('replay 1/3 after challenge recovery');
     });
 
     it('Should propagate the error without a window for sites without the fork challenge handling', async () => {
@@ -687,7 +812,7 @@ describe('Fetch (Cloudflare challenge recovery)', () => {
         const provider = createProvider(new BlockedProvider());
 
         await expect(provider.Fetch(new Request('https://example.com/manga/demo/'))).rejects.toThrow();
-        expect(provider.attempts).toBe(1);
+        expect(provider.attempts).toBe(CHALLENGE_REPLAY_ATTEMPTS + 1);
         expect(fake.opened).toBe(0);
     });
 
@@ -701,11 +826,13 @@ describe('Fetch (Cloudflare challenge recovery)', () => {
         fake.Load();
         await expect(first).rejects.toThrow();
         expect(fake.opened).toBe(1);
-        expect(provider.attempts).toBe(2);
+        // The recovery, then a patient replay of the same rejected request: one failed fetch
+        // is not a single attempt anymore, it is the whole replay budget.
+        expect(provider.attempts).toBe(CHALLENGE_REPLAY_ATTEMPTS + 1);
 
         await expect(provider.Fetch(new Request('https://www.japscan.lol/manga/demo/'))).rejects.toThrow();
         expect(fake.opened).toBe(1);
-        expect(provider.attempts).toBe(3);
+        expect(provider.attempts).toBe(2 * (CHALLENGE_REPLAY_ATTEMPTS + 1));
     });
 
     it('Should join an in-flight recovery instead of opening a second window', async () => {
@@ -721,42 +848,471 @@ describe('Fetch (Cloudflare challenge recovery)', () => {
         await expect(first).rejects.toThrow();
         await expect(second).rejects.toThrow();
         expect(fake.opened).toBe(1);
-        expect(provider.attempts).toBe(4);
+        expect(provider.attempts).toBe(2 * (CHALLENGE_REPLAY_ATTEMPTS + 1));
     });
 
     it('Should recover when Cloudflare serves its challenge page with a success status', async () => {
-        const fake = new FakeWindow();
-        harness.window = fake;
-
         class ChallengeProvider extends FetchProvider {
             public attempts = 0;
             protected async FetchCore(): Promise<Response> {
                 this.attempts++;
-                return new Response(this.attempts === 1 ? CHALLENGE_PAGE : '<html><head></head><body>real</body></html>', { status: 200 });
+                return new Response(this.attempts === 1 ? CHALLENGE_PAGE : REAL_PAGE, { status: 200 });
             }
         }
+        const fake = new FakeWindow();
+        harness.window = fake;
         const provider = createProvider(new ChallengeProvider());
-        // The test environment has no DOM: a stand-in parser is enough to observe the retry.
-        const DocumentParser = function (): unknown {
-            return {
-                parseFromString: () => ({
-                    head: { querySelector: () => null },
-                    body: { querySelectorAll: () => [] },
-                }),
-            };
-        };
-        vi.stubGlobal('DOMParser', DocumentParser);
 
-        try {
-            const pending = provider.FetchHTML(new Request('https://www.japscan.lol/manga/demo/'));
-            await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, () => windowState(fake));
-            fake.Load();
-            await pending;
-            expect(provider.attempts).toBe(2);
-            expect(fake.opened).toBe(1);
-            expect(logged()).toContain('challenge page detected, retrying after recovery');
-        } finally {
-            vi.unstubAllGlobals();
+        const pending = withParser(() => provider.FetchHTML(new Request('https://www.japscan.lol/manga/demo/')));
+        await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, () => windowState(fake));
+        fake.Load();
+        await pending;
+        expect(provider.attempts).toBe(2);
+        expect(fake.opened).toBe(1);
+        expect(logged()).toContain('replay 1/3 after challenge recovery');
+    });
+
+    it('Should replay a challenged document even when no recovery window applies', async () => {
+        class ChallengeOnceProvider extends FetchProvider {
+            public attempts = 0;
+            protected async FetchCore(): Promise<Response> {
+                this.attempts++;
+                return new Response(this.attempts === 1 ? CHALLENGE_PAGE : REAL_PAGE, { status: 200 });
+            }
         }
+        const fake = new FakeWindow();
+        harness.window = fake;
+        const provider = createProvider(new ChallengeOnceProvider());
+
+        // The clearance can land a moment after a previous window closed: no window is opened
+        // here, and the replay alone must still turn the interstitial into a success instead of
+        // failing the warm-up (and quarantining the site for a minute).
+        await withParser(() => provider.FetchHTML(new Request('https://example.com/manga/demo/')));
+        expect(provider.attempts).toBe(2);
+        expect(fake.opened).toBe(0);
+        expect(logged()).toContain('replay 1/3 after the clearance cooldown');
+    });
+
+    it('Should only declare the failure once every replay was served the interstitial', async () => {
+        class AlwaysChallengedProvider extends FetchProvider {
+            public attempts = 0;
+            protected async FetchCore(): Promise<Response> {
+                this.attempts++;
+                return new Response(CHALLENGE_PAGE, { status: 200 });
+            }
+        }
+        const fake = new FakeWindow();
+        harness.window = fake;
+        const provider = createProvider(new AlwaysChallengedProvider());
+
+        const pending = withParser(() => provider.FetchHTML(new Request('https://www.japscan.lol/manga/demo/')));
+        await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, () => windowState(fake));
+        fake.Load();
+        // The interstitial is never handed to the caller as if it were the page.
+        await expect(pending).rejects.toThrow();
+        expect(provider.attempts).toBe(CHALLENGE_REPLAY_ATTEMPTS + 1);
+    });
+
+    it('Should resolve on a later probe after the first one still saw the challenge', async () => {
+        // The reported scenario: the favourite opens the Cloudflare interstitial, the user
+        // validates it, and until now the flow either closed the window under the click or never
+        // concluded. The probe keeps replaying the target: still challenged -> open, clean -> out.
+        const startedAt = Date.now();
+        const fake = new FakeWindow();
+        fake.challenge = true;
+        fake.clearance = PERSISTED;
+        harness.window = fake;
+        const provider = createProvider(new BlockedProvider());
+        const state = () => ({ ...windowState(fake), log: logged() });
+
+        const pending = provider.Fetch(new Request('https://www.japscan.lol/manga/demo/'));
+        await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, state);
+        fake.Load();
+
+        await waitFor('first challenge poll', () => logged().includes('poll#1'), state, 700);
+        expect(logged()).toContain('proof=challenge');
+        expect(logged()).toContain('cleared=false');
+        expect(logged()).toContain('blocked=content');
+        expect(fake.injected).not.toContain('true');
+        expect(fake.closed).toBe(0);
+
+        // The user validates, and the target URL serves the real document from now on.
+        fake.challenge = false;
+        provider.proof = 'clean';
+        provider.released = true;
+
+        const response = await pending;
+        expect(response.status).toBe(200);
+        expect(logged()).toContain('resolved:');
+        expect(logged()).toContain('proof=clean');
+        expect(provider.attempts).toBe(2);
+        // No quarantine, no second window: a few seconds of polling on the same window.
+        expect(Date.now() - startedAt).toBeLessThan(30_000);
+        expect(fake.opened).toBe(1);
+        expect(fake.closed).toBe(1);
+    }, 40_000);
+
+    it('Should keep the window open on a rotated clearance while the probe still sees the challenge', async () => {
+        const fake = new FakeWindow();
+        fake.challenge = true;
+        fake.clearance = PERSISTED;
+        harness.window = fake;
+        const provider = createProvider(new BlockedProvider());
+        const state = () => ({ ...windowState(fake), log: logged() });
+
+        const pending = provider.Fetch(new Request('https://www.japscan.lol/manga/demo/'));
+        await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, state);
+        fake.Load();
+        await waitFor('first challenge poll', () => logged().includes('poll#1'), state, 700);
+        expect(logged()).toContain('blocked=content');
+
+        // Cloudflare rotates cf_clearance DURING the challenge: an accelerator, never a solve.
+        fake.clearance = FRESH;
+        await waitFor('rotation poll', () => logged().includes('clr=changed'), state, 700);
+        expect(fake.injected).not.toContain('true');
+        expect(fake.closed).toBe(0);
+
+        fake.challenge = false;
+        provider.proof = 'clean';
+        provider.released = true;
+        const response = await pending;
+        expect(response.status).toBe(200);
+        expect(logged()).toContain('resolved:');
+    }, 40_000);
+
+    it('Should not let the site flag keep a session the probe proved unlocked', async () => {
+        class FirstAttemptBlocked extends FetchProvider {
+            public attempts = 0;
+            protected async FetchCore(): Promise<Response> {
+                this.attempts++;
+                if (this.attempts === 1) {
+                    throw new Exception(R.FetchProvider_Fetch_Forbidden, 'https://www.japscan.lol/manga/demo/');
+                }
+                return new Response(REAL_PAGE, { status: 200 });
+            }
+            protected async ProbeChallengeContent(): Promise<ChallengeContentVerdict> {
+                return 'clean';
+            }
+        }
+        const fake = new FakeWindow();
+        harness.antiScraping = 'Interactive';
+        harness.window = fake;
+        const provider = createProvider(new FirstAttemptBlocked());
+        const state = () => ({ ...windowState(fake), log: logged() });
+
+        const pending = provider.Fetch(new Request('https://www.japscan.lol/manga/demo/'));
+        await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, state);
+        fake.Load();
+
+        const response = await pending;
+        expect(response.status).toBe(200);
+        expect(logged()).toContain('site=Interactive');
+        expect(logged()).toContain('proof=clean');
+        expect(logged()).toContain('cleared=true');
+        expect(provider.attempts).toBe(2);
+    }, 40_000);
+
+    it('Should not reload a challenge whose control is mounted in a closed shadow root', async () => {
+        // JapScan mounts its Turnstile checkbox in a CLOSED shadow root: the DOM shows nothing, so
+        // the watchdog read the page as "no control rendered" and reloaded it every 12 s while the
+        // user was about to validate. The resource timeline proves the control is there (site
+        // declaration). The document is already older than the render grace, which is exactly the
+        // state of the field trace (age=12761 before `reload #1/3`).
+        await import('../websites/JapScan');
+
+        const fake = new FakeWindow();
+        fake.challenge = true;
+        fake.clearance = PERSISTED;
+        fake.staleAge = CHALLENGE_WIDGET_RENDER_GRACE + 5_000;
+        fake.closedShadowWidget = true;
+        harness.window = fake;
+        const provider = createProvider(new BlockedProvider());
+        const state = () => ({ ...windowState(fake), log: logged() });
+
+        const pending = new Promise<Response>(resolve => void provider.Fetch(new Request('https://www.japscan.foo/mangas/?p=1')).then(resolve, () => undefined));
+        await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, state);
+        fake.Load();
+
+        // Two watchdog rounds would have elapsed here (5 s, then 10 s): without the declaration the
+        // second one reloads the document, so the view is replaced under the click in progress.
+        await new Promise<void>(resolve => setTimeout(resolve, 12_000));
+        expect(logged()).not.toContain('ReloadStalledCloudFlareChallenge: reload');
+        expect(fake.reloads).toBe(0);
+        expect(fake.opened).toBe(1);
+        expect(fake.challenge).toBe(true);
+        void pending.catch(() => undefined);
+    }, 60_000);
+
+    it('Should keep the document after the clearance it rotated during the validation', async () => {
+        // The other half of the reported loop: the user validates, Cloudflare rotates
+        // `cf_clearance` on that very document and never redirects it. Reloading it tore the solved
+        // challenge down and the interstitial came back, so the reader only worked through the
+        // plugin. The connector declares the rotation conclusive (CLOUDFLARE.md §7).
+        await import('../websites/JapScan');
+
+        const fake = new FakeWindow();
+        fake.challenge = true;
+        // No control the DOM can see and no frame: this document is exactly the trace the field
+        // reported (`widget=false frames=child=0`), where only the clearance tells what happened.
+        fake.domWidget = false;
+        fake.clearance = PERSISTED;
+        fake.staleAge = CHALLENGE_WIDGET_RENDER_GRACE + 5_000;
+        harness.window = fake;
+        const provider = createProvider(new BlockedProvider());
+        const state = () => ({ ...windowState(fake), log: logged() });
+
+        const pending = new Promise<Response>(resolve => void provider.Fetch(new Request('https://www.japscan.foo/mangas/?p=1')).then(resolve, () => undefined));
+        await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, state);
+        fake.Load();
+        // The first round only establishes the clearance baseline of this document.
+        await waitFor('baseline clearance read', () => fake.clearanceReads >= 1, state, 700);
+
+        // The human click: the clearance rotates, the document stays the interstitial it was.
+        fake.clearance = FRESH;
+
+        await waitFor('withheld reload trace', () => logged().includes('StalledChallenge: cf_clearance rotated by this document'), state, 900);
+        expect(fake.reloads).toBe(0);
+        expect(fake.challenge).toBe(true);
+        expect(fake.opened).toBe(1);
+        expect(logged()).not.toContain('ReloadStalledCloudFlareChallenge: reload');
+        void pending.catch(() => undefined);
+    }, 90_000);
+
+    it('Should resolve on a probe after a click which leaves the interstitial displayed', async () => {
+        // The reported loop, end to end on the real path: the favourite opens the challenge, the
+        // user clicks validate, and the window goes back to the interstitial it always displayed
+        // (Cloudflare never replaces it here) while the session is in fact unlocked. Only the
+        // content probe can tell, and the connector declared that this site's displayed
+        // interstitial does not veto a clean proof.
+        const startedAt = Date.now();
+        const fake = new FakeWindow();
+        fake.challenge = true;
+        fake.clearance = PERSISTED;
+        harness.window = fake;
+        const provider = createProvider(new BlockedProvider());
+        const state = () => ({ ...windowState(fake), log: logged() });
+
+        const pending = provider.Fetch(new Request('https://www.japscan.lol/manga/demo/'));
+        await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, state);
+        fake.Load();
+        await waitFor('first challenge poll', () => logged().includes('poll#1'), state, 700);
+        expect(logged()).toContain('proof=challenge');
+        expect(logged()).toContain('blocked=content');
+        expect(fake.closed).toBe(0);
+        expect(fake.opened).toBe(1);
+
+        // The human click: the clearance rotates and the target now serves the real document,
+        // while the document in the window is still the interstitial it always was.
+        fake.clearance = FRESH;
+        provider.proof = 'clean';
+        provider.released = true;
+
+        const response = await pending;
+        expect(response.status).toBe(200);
+        // The round resolved on the proof while the window still displayed the interstitial: the
+        // window is then navigated to the target instead of running the extraction on it (see the
+        // reader journey below).
+        expect(fake.reloads).toBe(1);
+        expect(fake.challenge).toBe(false);
+        expect(logged()).toContain('released:');
+        expect(logged()).toContain('resolved:');
+        expect(logged()).toContain('proof=clean');
+        expect(logged()).not.toContain('suppressed by cooldown');
+        expect(fake.opened).toBe(1);
+        expect(fake.closed).toBe(1);
+        expect(Date.now() - startedAt).toBeLessThan(30_000);
+    }, 40_000);
+
+    it('Should succeed on the replay which follows an interstitial served right after the clearance', async () => {
+        // The warm-up race: the clearance lands, the very next replay still receives the
+        // interstitial (Cloudflare serves it with a success status), then the one after gets the
+        // page. A single replay turned that race into a failed warm-up and a 60 s quarantine.
+        class LateRelease extends FetchProvider {
+            public attempts = 0;
+            protected async FetchCore(): Promise<Response> {
+                this.attempts++;
+                if (this.attempts === 1) {
+                    throw new Exception(R.FetchProvider_Fetch_Forbidden, 'https://www.japscan.lol/manga/demo/');
+                }
+                return new Response(this.attempts === 2 ? CHALLENGE_PAGE : REAL_PAGE, { status: 200 });
+            }
+            protected async ProbeChallengeContent(): Promise<ChallengeContentVerdict> {
+                return 'challenge';
+            }
+        }
+        const fake = new FakeWindow();
+        fake.clearance = PERSISTED;
+        harness.window = fake;
+        const provider = createProvider(new LateRelease());
+        const state = () => ({ ...windowState(fake), log: logged() });
+
+        const pending = withParser(() => provider.FetchHTML(new Request('https://www.japscan.lol/manga/demo/')));
+        await waitFor('window DOMReady subscription', () => fake.domReady.length === 1, state);
+        fake.Load();
+
+        await expect(pending).resolves.toBeDefined();
+        expect(provider.attempts).toBe(3);
+        // No second window for the race: the replay itself is the answer.
+        expect(fake.opened).toBe(1);
+        expect(logged()).toContain('challenge page served again, replay 1/3');
+    }, 40_000);
+
+    it('Should neither open a second window nor quarantine the next challenge after a resolution', async () => {
+        const fake = new FakeWindow();
+        harness.window = fake;
+        const provider = createProvider(new BlockedProvider());
+        const state = () => ({ ...windowState(fake), log: logged() });
+
+        const first = withParser(() => provider.FetchHTML(new Request('https://www.japscan.lol/manga/demo/')));
+        await waitFor('first challenge window', () => fake.domReady.length === 1, state);
+        provider.released = true;
+        fake.Load();
+        await expect(first).resolves.toBeDefined();
+        // One window, closed once: the resolution did not reopen or keep anything.
+        expect(fake.opened).toBe(1);
+        expect(fake.closed).toBe(1);
+        expect(logged()).not.toContain('suppressed by cooldown');
+
+        // The clearance is refused again a moment later: the cooldown left behind by the
+        // resolution would refuse this window for a minute and fail with no way to answer it.
+        provider.attempts = 0;
+        provider.released = false;
+        provider.proof = 'challenge';
+        const second = new FakeWindow();
+        harness.window = second;
+        const pending = withParser(() => provider.FetchHTML(new Request('https://www.japscan.lol/manga/demo/')));
+        await waitFor('second challenge window', () => second.domReady.length === 1, state);
+        expect(logged()).not.toContain('suppressed by cooldown');
+        provider.released = true;
+        second.Load();
+        await expect(pending).resolves.toBeDefined();
+        expect(second.opened).toBe(1);
+    }, 40_000);
+
+});
+
+/** A bookmarked chapter: opening it is the reader window, not the plugin list. */
+const READER_URL = 'https://www.japscan.lol/lecture/demo/1/';
+const READER_IMAGE = 'https://c1.japscan.lol/manga/demo/1.jpg';
+
+describe('Favourite → challenge window → validation → reader content', () => {
+
+    let warn: MockInstance<typeof console.warn>;
+
+    beforeEach(() => {
+        warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        harness.antiScraping = 'None';
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    const logged = (): string => warn.mock.calls.map(args => args.join(' ')).join('\n');
+
+    const waitFor = async (label: string, probe: () => boolean, attempts = 400): Promise<void> => {
+        for (let attempt = 0; attempt < attempts; attempt++) {
+            if (probe()) return;
+            await new Promise<void>(resolve => setTimeout(resolve, 20));
+        }
+        throw new Error(`${label} never became true: ${logged()}`);
+    };
+
+    /** The shared session behind the reader window: challenged until the user validates. */
+    class ReaderProvider extends FetchProvider {
+        public proof: ChallengeContentVerdict = 'challenge';
+        protected async FetchCore(): Promise<Response> {
+            throw new Exception(R.FetchProvider_Fetch_Forbidden, READER_URL);
+        }
+        protected async ProbeChallengeContent(): Promise<ChallengeContentVerdict> {
+            return this.proof;
+        }
+    }
+
+    it('Should reach the reader pages once the validation click released the session', async () => {
+        const startedAt = Date.now();
+        const fake = new FakeWindow();
+        // The reader window shows the Cloudflare interstitial, and the session already holds a
+        // clearance which the validation click is about to rotate.
+        fake.challenge = true;
+        fake.clearance = PERSISTED;
+        fake.readerLinks = [ READER_IMAGE ];
+        harness.window = fake;
+        const provider = new ReaderProvider();
+        provider.Initialize({ VerboseFetchWindow: { Value: false } } as unknown as FeatureFlags);
+
+        // The very call `ExtractPagesFromReader` makes for a bookmarked chapter.
+        const pending = provider.FetchWindowPreloadScript<{ links: string[] }>(new Request(READER_URL), '', '/*READER*/ void 0;', 0, 60_000, true);
+        await waitFor('window DOMReady subscription', () => fake.domReady.length === 1);
+        fake.Load();
+        await waitFor('first challenge poll', () => logged().includes('poll#1'));
+
+        // The human click: Cloudflare rotates the clearance and the session is unlocked, but the
+        // document in the window is still the interstitial it always was.
+        fake.clearance = FRESH;
+        provider.proof = 'clean';
+
+        const result = await pending;
+        // The reader content, not the interstitial: the window must have advanced to the target.
+        expect(result?.links).toEqual([ READER_IMAGE ]);
+        expect(fake.opened).toBe(1);
+        expect(fake.closed).toBe(1);
+        expect(Date.now() - startedAt).toBeLessThan(60_000);
+    }, 90_000);
+});
+
+describe('PlanStalledChallengeReload with a conclusive clearance rotation', () => {
+
+    const CHALLENGED = { isChallenge: true, hasRealWidget: false, widgetEverSeen: false, age: CHALLENGE_WIDGET_RENDER_GRACE, freshClearance: false, remaining: 3 };
+
+    it('Should never reload a document which rotated the clearance on a site that declared it conclusive', () => {
+        // JapScan: the click was validated (cf_clearance rotated by this very document) while the
+        // widget is invisible to the DOM. The reload used to fire here and wiped the validation.
+        expect(PlanStalledChallengeReload({ ...CHALLENGED, freshClearance: true, freshClearanceIsConclusive: true })).toBe('wait');
+    });
+
+    it('Should still defer on a conclusive rotation before the render grace', () => {
+        // Not applicable to the conclusive case (the plan stops on the rotation first): the grace
+        // only orders the reloads a site still allows, so a rotated clearance never even gets there.
+        expect(PlanStalledChallengeReload({ ...CHALLENGED, age: 1, freshClearance: true, freshClearanceIsConclusive: true })).toBe('wait');
+    });
+
+    it('Should replay the real 3.0.41 journal without planning the reload it performed', () => {
+        // Values read from the user's own `diagnostics.log` (JapScan, /mangas/?p=1, 16:10):
+        //   poll: cf_clearance changed while the Cloudflare interstitial is still displayed
+        //   poll#1 cf=true widget=false ... (the closed shadow root hid the widget)
+        //   ReloadStalledCloudFlareChallenge: reload #1/3 (no control rendered for 12761ms)
+        // Same observations, with the site declaration in place: the plan must now stand down.
+        const observed = { isChallenge: true, hasRealWidget: false, widgetEverSeen: false, age: 12761, freshClearance: true, remaining: 3 };
+        expect(PlanStalledChallengeReload({ ...observed, freshClearanceIsConclusive: true })).toBe('wait');
+        // Without the declaration the old plan is reproduced exactly: the reload the journal shows.
+        expect(PlanStalledChallengeReload(observed)).toBe('reload');
+    });
+    it('Should keep the previous reload behaviour for sites which did not declare the rotation conclusive', () => {
+        // Étangibilité: an undeclared site keeps exactly the plan it had before this change.
+        expect(PlanStalledChallengeReload({ ...CHALLENGED, freshClearance: true })).toBe('reload');
+        expect(PlanStalledChallengeReload({ ...CHALLENGED, freshClearance: true, freshClearanceIsConclusive: false })).toBe('reload');
+    });
+});
+
+describe('HasRenderedChallengeControl', () => {
+
+    it('Should count a Turnstile frame mounted in a closed shadow root when the site declared it', () => {
+        // Measured on JapScan: `document.querySelectorAll('iframe')` is empty, `element.shadowRoot`
+        // is null, only the hidden cf-turnstile-response input remains — and the widget document
+        // (`…/turnstile/f/…`) is the only trace it exists at all.
+        expect(HasRenderedChallengeControl({ widget: false, turnstileFrame: 1, closedShadowRootWidget: true })).toBe(true);
+    });
+
+    it('Should ignore that frame for a site which did not declare a closed shadow root', () => {
+        // Étangibilité: every other connector keeps reading the frame inventory as before, so a
+        // managed challenge on another site still reloads as documented.
+        expect(HasRenderedChallengeControl({ widget: false, turnstileFrame: 2, closedShadowRootWidget: false })).toBe(false);
+    });
+
+    it('Should accept an observed control or a structural selector hit whatever the declaration', () => {
+        expect(HasRenderedChallengeControl({ widget: true, turnstileFrame: 0, closedShadowRootWidget: false })).toBe(true);
+        expect(HasRenderedChallengeControl({ widget: false, turnstileFrame: 0, selectorHit: true, closedShadowRootWidget: false })).toBe(true);
+        expect(HasRenderedChallengeControl({ widget: false, turnstileFrame: 0, closedShadowRootWidget: true })).toBe(false);
     });
 });

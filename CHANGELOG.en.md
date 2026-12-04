@@ -5,6 +5,32 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.47] - 2026-12-04
+
+### Fixed
+
+- **A validated Cloudflare challenge is no longer cancelled by our own reload**: on a challenge page
+  whose widget is invisible to the DOM, the stalled-challenge check restarted the document every 12 s.
+  The click had just issued a new `cf_clearance`, and the next reload wiped that validation - hence
+  "I validate and it comes back". The clearance is now read on **every** check (not only once a widget
+  had been observed), and a site can declare (`AddConclusiveClearanceRotation`) that a rotation issued
+  by the document itself proves the challenge is solved: no reload is planned any more.
+- **A Turnstile mounted in a closed shadow root counts as a rendered control**: its `iframe` is
+  invisible to `querySelectorAll`, `element.shadowRoot` is `null`, only the hidden
+  `cf-turnstile-response` input remains - so the page looked control-less. Sites can declare it
+  (`AddClosedShadowRootWidget`) and the frame recorded in the resource timeline (`…/turnstile/f/…`) is
+  accepted as proof that a control is waiting for a click.
+- **The silent renewal no longer touches interactive challenges**: `CloudFlareRenewal` opened a hidden
+  window which can never click, and could reload the very challenge being resolved in the same session.
+  The challenge type is classified before anything is opened; a managed (self-resolving) challenge keeps
+  exactly the renewal it had before.
+- **A stale `cf_clearance` is no longer re-injected over a fresh session**: `CloudFlareSession` only
+  restores the domains missing from the session, never a value differing from the one already in place -
+  a clearance obtained after the snapshot is necessarily newer than it.
+- Isolation: the first three points go through the site declarations of `ChallengeReload.ts` (no other
+  connector receives them); the renewal classification is per domain, from that domain's own landing
+  page, and only changes the fate of domains actually serving an interactive challenge.
+
 ## [3.0.46] - 2026-12-04
 
 ### Fixed

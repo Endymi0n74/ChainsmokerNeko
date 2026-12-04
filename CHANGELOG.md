@@ -3,6 +3,33 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.47] - 2026-12-04
+
+### Corrigé
+
+- **Un défi Cloudflare validé n'est plus annulé par notre propre rechargement** : sur une page de défi
+  dont le widget est invisible au DOM, le contrôle « défi bloqué » relançait le document toutes les 12 s.
+  Le clic venait d'émettre un nouveau `cf_clearance`, et le rechargement suivant effaçait la validation —
+  d'où le « je valide et ça revient ». Le `cf_clearance` est désormais relevé à **chaque** contrôle (et
+  non plus seulement quand un widget avait été aperçu), et un site peut déclarer
+  (`AddConclusiveClearanceRotation`) qu'une rotation émise par le document lui-même prouve que le défi est
+  résolu : plus aucun rechargement n'est alors planifié.
+- **Un Turnstile monté dans un shadow root fermé compte comme contrôle rendu** : `iframe` invisible à
+  `querySelectorAll`, `element.shadowRoot` à `null`, seul l'`input` caché `cf-turnstile-response`
+  subsiste — la page passait pour « sans contrôle ». Les sites peuvent le déclarer
+  (`AddClosedShadowRootWidget`) : le cadre relevé dans la chronologie des ressources (`…/turnstile/f/…`)
+  est accepté comme preuve qu'un contrôle attend un clic.
+- **Le renouvellement silencieux ne touche plus les défis interactifs** : `CloudFlareRenewal` ouvrait une
+  fenêtre cachée qui ne peut jamais cliquer, et pouvait recharger dans la même session le défi en cours de
+  résolution. Le type de défi est classé avant d'ouvrir quoi que ce soit ; un défi géré (auto-résolu) garde
+  exactement le renouvellement d'avant.
+- **Un `cf_clearance` périmé n'est plus réinjecté par-dessus une session fraîche** : `CloudFlareSession`
+  ne restaure que les domaines absents de la session, jamais une valeur différente de celle déjà en place —
+  une clairance obtenue après l'instantané lui est forcément postérieure.
+- Étanchéité : les trois premiers points passent par les déclarations de site de `ChallengeReload.ts`
+  (aucun autre connecteur ne les reçoit) ; le classement du renouvellement se fait par domaine, sur la page
+  de ce domaine, et ne change le sort que des domaines qui servent réellement un défi interactif.
+
 ## [3.0.46] - 2026-12-04
 
 ### Corrigé
