@@ -15,6 +15,9 @@ export const legacyWebsiteIdentifierMap = new Map([
     [ 'comicwalker', 'kadocomi' ],
     [ 'flamescans-org', 'flamecomics' ],
     [ 'instamanhwa', 'xmanhwa' ],
+    // Connector retired by the fork (the site is served by `japscan`): bookmarks saved under
+    // this identifier must resolve to the surviving plugin instead of becoming orphans.
+    [ 'japscan-secours', 'japscan' ],
     [ 'kissaway', 'klmanga' ],
     [ 'kisscomic', 'readcomicsonline' ],
     [ 'komikav', 'apkomik' ],
@@ -66,6 +69,16 @@ function IsLegacyBookmarkFormat(data: unknown): data is BookmarkLegacy {
     return GetKeys(data) === 'key.connector, key.manga, title.connector, title.manga';
 }
 
+/**
+ * Resolves a website identifier to the connector which serves that website today: a renamed
+ * legacy identifier (see {@link legacyWebsiteIdentifierMap}) or the identifier of a connector
+ * retired by the fork resolves to its replacement, every current identifier stays untouched.
+ * @param identifier - The website identifier stored in a bookmark
+ */
+export function ResolveWebsiteIdentifier(identifier: string): string {
+    return legacyWebsiteIdentifierMap.get(identifier) ?? identifier;
+}
+
 export function ConvertToSerializedBookmark(data: unknown): BookmarkSerialized {
     if (IsSerializedBookmarkFormat(data)) {
         return data;
@@ -86,7 +99,7 @@ export function ConvertToSerializedBookmark(data: unknown): BookmarkSerialized {
     };
 
     if (IsLegacyBookmarkFormat(data)) {
-        bookmark.Media.ProviderID = legacyWebsiteIdentifierMap.has(data.key.connector) ? legacyWebsiteIdentifierMap.get(data.key.connector) : data.key.connector;
+        bookmark.Media.ProviderID = ResolveWebsiteIdentifier(data.key.connector);
         bookmark.Media.EntryID = data.key.manga;
         bookmark.Title = data.title.manga;
         return bookmark;

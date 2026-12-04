@@ -217,15 +217,29 @@ Use this when Method A keeps looping (e.g. the IP is flagged):
 JapScan has its own anti-bot challenge (a sliding puzzle "Glisse pour remettre
 dans l'ordre") on top of Cloudflare. The workflow is:
 
-### First-time warm-up
+### Challenge warm-up
 
-1. **Open the app** and select **JapScan** from the plugin list.
-2. **Click the site URL** to open the real JapScan page in a visible window.
-3. **Solve the Cloudflare challenge** (check the box or wait for it to resolve).
-4. The page loads normally — close the window.
-5. Go back to JapScan → **Update**: the manga list loads.
+The session does not have to be warmed up beforehand: **opening one of your
+JapScan bookmarks** (or any chapter list of a JapScan manga) opens the
+challenge window itself, instead of requiring a detour through the plugin
+list. The same warm-up runs when a manga is added by URL. The window is
+visible on purpose — Cloudflare only issues `cf_clearance` to a shown window
+— and the chapter list waits for the challenge to resolve before it is fetched.
 
-> This warm-up persists across restarts thanks to the shared session cookies.
+1. **Click a JapScan bookmark** in the Bookmarks view (or select the
+   **JapScan** plugin and open a manga).
+2. **Solve the challenge** in the window which opens (the Cloudflare check,
+   or JapScan's own puzzle: wait for it to resolve by itself when it shows
+   "Vérification réussie").
+3. The window closes and the chapter list loads.
+
+> A successful resolution is reused for **30 minutes**: no window is opened
+> again during that period. A failed warm-up is not blocking — the reader
+> window keeps its own challenge handling — and is retried only after one
+> minute. The cookies persist across restarts through the shared session.
+
+The plugin list stays a valid entry point (`Plugins` → **JapScan** → site
+URL), it is just no longer required to validate Cloudflare.
 
 ### Browsing chapters & downloading
 

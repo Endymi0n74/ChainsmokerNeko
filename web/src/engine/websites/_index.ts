@@ -236,7 +236,6 @@ export { default as InManga } from './InManga';
 export { default as InmortalScan } from './InmortalScan';
 export { default as iqiyi } from './iqiyi';
 export { default as JapScan } from './JapScan';
-export { default as JapScanSecours } from './JapScanSecours';
 export { default as JeazScans } from './JeazScans';
 export { default as JEnta } from './JEnta';
 export { default as Jjaptoon } from './Jjaptoon';

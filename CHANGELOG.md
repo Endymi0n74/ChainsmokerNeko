@@ -3,6 +3,21 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.36] - 2026-12-04
+
+### Modifié
+
+- **JapScan : validation Cloudflare déclenchée par un favori** : ouvrir un manga en favori ouvre désormais lui-même la fenêtre de défi Cloudflare (via `Initialize`, comme CrunchyScan et KuManga ; aussi pour l'ajout d'une URL et la liste des chapitres), une seule fois par fenêtre de validité de 30 minutes, au lieu d'exiger un passage préalable par la liste des plugins. La fenêtre est visible — Cloudflare ne délivre `cf_clearance` que dans une fenêtre affichée — et la liste des chapitres attend sa résolution. Un échec n'est pas bloquant : la liste des chapitres et la fenêtre du lecteur gardent chacune leur propre classification du challenge, et une nouvelle tentative n'est faite qu'après une minute.
+
+### Supprimé
+
+- **Connecteur `japscan-secours`** : doublon de `japscan` (même catalogue, même fiche, même liste de chapitres via le fournisseur DRM ; seule la lecture des pages différait, et sans son repli DRM). Les favoris enregistrés sous l'ancien identifiant sont réaffectés automatiquement à `japscan` au chargement (même mécanisme de migration que les identifiants renommés), dont la lecture ne change pas.
+
+### Validation
+
+- `tsc --noEmit`, ESLint et `check:versions` (3.0.36) verts ; base de code débarrassée de toute référence au connecteur supprimé (hors migration des favoris et historique des versions).
+- **Pas de validation en réel** : le défi Cloudflare de JapScan exige une intervention humaine, impossible depuis l'environnement de l'agent ; la fenêtre de défi doit être confirmée dans l'application.
+
 ## [3.0.35] - 2026-12-04
 
 ### Fix

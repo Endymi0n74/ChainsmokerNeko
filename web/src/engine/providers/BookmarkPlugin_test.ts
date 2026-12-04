@@ -160,6 +160,33 @@ describe('BookmarkPlugin', () => {
         });
     });
 
+    describe('Constructor with a retired connector identifier', () => {
+
+        it('Should resolve a bookmark saved under a retired connector to the surviving plugin', async () => {
+            const fixture = new TestFixture()
+                .SetupStoredBookmarks([ {
+                    Created: 1,
+                    Updated: 1,
+                    Title: 'Bookmark from the retired connector',
+                    Media: { ProviderID: 'japscan-secours', EntryID: '/manga/demo/' },
+                    Info: { ProviderID: null, EntryID: null },
+                } ])
+                .SetupWebsitePlugins([ {
+                    Identifier: 'japscan',
+                    Title: 'JapScan',
+                    IsSameAs: MediaContainer.prototype.IsSameAs
+                } as MediaContainer<MediaChild> ])
+                .SetupInfoTrackers();
+            const testee = await fixture.CreateTestee();
+
+            expect(testee.Entries.Value).toHaveLength(1);
+            const actual = testee.Entries.Value[0];
+            expect(actual.Parent).not.toBeInstanceOf(MissingWebsite);
+            expect(actual.Parent.Identifier).toBe('japscan');
+            expect(actual.Identifier).toBe('/manga/demo/');
+        });
+    });
+
     describe('Import', () => {
 
         it('Should successfully import bookmarks', async () => {

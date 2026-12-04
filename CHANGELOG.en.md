@@ -5,6 +5,21 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.36] - 2026-12-04
+
+### Changed
+
+- **JapScan: Cloudflare validation triggered by a bookmark**: opening a bookmarked manga now opens the Cloudflare challenge window itself (through `Initialize`, like CrunchyScan and KuManga; also for adding a URL and for the chapter list), once per 30-minute validity window, instead of requiring a detour through the plugin list. The window is visible — Cloudflare only issues `cf_clearance` to a shown window — and the chapter list waits for it to resolve. A failure is not fatal: the chapter list and the reader window each keep their own challenge classification, and a new attempt is only made after one minute.
+
+### Removed
+
+- **`japscan-secours` connector**: a duplicate of `japscan` (same catalogue, same manga page, same chapter list through the DRM provider; only page reading differed, without its DRM fallback). Bookmarks saved under the former identifier are remapped to `japscan` when they are loaded (the same migration mechanism as renamed identifiers), whose reading behaviour is unchanged.
+
+### Validation
+
+- `tsc --noEmit`, ESLint and `check:versions` (3.0.36) green; the source tree carries no reference to the removed connector (apart from the bookmark migration and the release history).
+- **Not validated live**: JapScan's Cloudflare challenge requires a human, which the agent environment cannot provide; the challenge window has to be confirmed in the application.
+
 ## [3.0.35] - 2026-12-04
 
 ### Fixed

@@ -15,6 +15,7 @@ const legacyWebsiteIdentifierMapTestCases = [
     { sourceID: 'comicwalker', targetID: 'kadocomi' },
     { sourceID: 'flamescans-org', targetID: 'flamecomics' },
     { sourceID: 'instamanhwa', targetID: 'xmanhwa' },
+    { sourceID: 'japscan-secours', targetID: 'japscan' },
     { sourceID: 'kissaway', targetID: 'klmanga' },
     { sourceID: 'kisscomic', targetID: 'readcomicsonline' },
     { sourceID: 'komikav', targetID: 'apkomik' },
@@ -99,5 +100,17 @@ describe('BookmarkConverter', () => {
         });
 
         // TODO: All target identifiers must exist
+    });
+
+    describe('ResolveWebsiteIdentifier()', () => {
+
+        it('Should resolve a retired connector to the one serving the website today', async () => {
+            expect(testee.ResolveWebsiteIdentifier('japscan-secours')).toBe('japscan');
+        });
+
+        it('Should keep a current or unknown identifier untouched', async () => {
+            expect(testee.ResolveWebsiteIdentifier('japscan')).toBe('japscan');
+            expect(testee.ResolveWebsiteIdentifier('website-01')).toBe('website-01');
+        });
     });
 });

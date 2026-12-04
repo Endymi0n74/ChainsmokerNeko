@@ -3,7 +3,7 @@ import { MediaContainer, type MediaChild } from './MediaPlugin';
 import { MangaPlugin } from './MangaPlugin';
 import { type StorageController, Store } from '../StorageController';
 import type { InteractiveFileContentProvider } from '../InteractiveFileContentProvider';
-import { ConvertToSerializedBookmark } from '../transformers/BookmarkConverter';
+import { ConvertToSerializedBookmark, ResolveWebsiteIdentifier } from '../transformers/BookmarkConverter';
 import { Bookmark, MissingWebsite, type BookmarkSerialized } from './Bookmark';
 import { MissingInfoTracker } from '../trackers/IMediaInfoTracker';
 import { NotImplementedError } from '../Error';
@@ -57,7 +57,11 @@ export class BookmarkPlugin extends MediaContainer<Bookmark> {
     };
 
     private Deserialize(serialized: BookmarkSerialized): Bookmark {
-        const parent = this.plugins.WebsitePlugins.find(plugin => plugin.Identifier === serialized.Media.ProviderID) ?? new MissingWebsite(serialized.Media.ProviderID);
+        // A stored bookmark may carry the identifier of a connector which no longer exists
+        // (renamed upstream, or retired by the fork). Resolve it to the plugin serving the site
+        // today, otherwise the bookmark turns into an orphan entry which can no longer be read.
+        const providerID = ResolveWebsiteIdentifier(serialized.Media.ProviderID);
+        const parent = this.plugins.WebsitePlugins.find(plugin => plugin.Identifier === providerID) ?? new MissingWebsite(providerID);
         const tracker = this.plugins.InfoTrackers.find(tracker => tracker.Identifier === serialized.Info.ProviderID) ?? new MissingInfoTracker(serialized.Info.ProviderID);
         const bookmark = new Bookmark(
             new Date(serialized.Created),
