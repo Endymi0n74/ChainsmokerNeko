@@ -3,12 +3,16 @@ import type { Manga } from '../providers/MangaPlugin';
 import type * as FetchProviderModule from '../platform/FetchProvider';
 
 /**
- * Records the challenge windows the connector asks for, so the bookmark path (a chapter list
- * request) can be asserted without a real browser. `vi.hoisted` is required: the module mock
- * below is hoisted above every other statement of this file.
+ * Watches the request the bookmark path performs for the warm-up: it must be the very request
+ * the plugin list makes (a plain catalogue fetch, whose Cloudflare rejection the engine recovers
+ * from), so the favourite path and the plugin path cannot diverge again. `vi.hoisted` is
+ * required: the module mock below is hoisted above every other statement of this file.
  */
 const probe = vi.hoisted(() => ({
-    windows: [] as { url: string, script: string, show: boolean }[],
+    requests: [] as string[],
+    /** The served document is the catalogue (`true`) or still the Cloudflare interstitial. */
+    usable: true,
+    /** Reject the catalogue request next time, the way a challenged fetch does. */
     failNext: false,
 }));
 
@@ -16,13 +20,14 @@ vi.mock('../platform/FetchProvider', async importOriginal => {
     const actual = await importOriginal<typeof FetchProviderModule>();
     return {
         ...actual,
-        FetchWindowScript: async (request: Request, script: string, _delay?: number, _timeout?: number, show = false) => {
-            probe.windows.push({ url: request.url, script: script, show: show });
+        FetchHTML: async (request: Request) => {
+            probe.requests.push(request.url);
             if (probe.failNext) {
                 probe.failNext = false;
-                throw new Error('interactive timeout (150s)');
+                throw new Error('Exception<FetchProvider_Fetch_CloudFlareChallenge>');
             }
-            return 'true';
+            const document = { querySelector: () => probe.usable ? {} : null };
+            return document as unknown as Document;
         }
     };
 });
@@ -42,6 +47,9 @@ vi.mock('./JapScan.DRM', () => ({
 }));
 
 import JapScan, { SESSION_WARMUP_RETRY_MS, SESSION_WARMUP_TTL_MS, ShouldWarmUp } from './JapScan';
+
+/** A bookmark only keeps the identifier: `FetchChapters` derives the URL from it. */
+const manga = { Identifier: '/manga/demo/' } as Manga;
 
 describe('JapScan session warm-up schedule', () => {
 
@@ -64,7 +72,7 @@ describe('JapScan session warm-up schedule', () => {
 
     it('Should keep honouring the resolution window once the retry delay elapsed', () => {
         // A clearance can be revoked server-side while the local resolution is still fresh: the
-        // failure delays the next attempt (no window storm) but does not extend nor cancel the
+        // failure delays the next attempt (no request storm) but does not extend nor cancel the
         // validity window the previous resolution opened.
         expect(ShouldWarmUp(now, now + 1_000, now + 1_000 + SESSION_WARMUP_RETRY_MS)).toBe(false);
         expect(ShouldWarmUp(now, now + 1_000, now + SESSION_WARMUP_TTL_MS)).toBe(true);
@@ -73,39 +81,36 @@ describe('JapScan session warm-up schedule', () => {
 
 describe('JapScan challenge warm-up from a bookmark', () => {
 
-    /** A bookmark only keeps the identifier: `FetchChapters` derives the URL from it. */
-    const manga = { Identifier: '/manga/demo/' } as Manga;
-
     beforeEach(() => {
-        probe.windows.length = 0;
+        probe.requests.length = 0;
+        probe.usable = true;
         probe.failNext = false;
     });
 
-    it('Should open the visible challenge window before the first chapter list', async () => {
+    it('Should warm up with the catalogue request the plugin list uses', async () => {
         const connector = new JapScan();
         const chapters = await connector.FetchChapters(manga);
         expect(chapters.map(chapter => chapter.Identifier)).toEqual([ '/manga/demo/1/' ]);
-        expect(probe.windows).toHaveLength(1);
-        expect(new URL(probe.windows[0].url).pathname).toBe('/mangas/');
-        expect(probe.windows[0].script).toBe('true');
-        // Cloudflare only issues `cf_clearance` to a shown window.
-        expect(probe.windows[0].show).toBe(true);
+        expect(probe.requests).toHaveLength(1);
+        const requested = new URL(probe.requests[0]);
+        expect(requested.pathname).toBe('/mangas/');
+        expect(requested.searchParams.get('p')).toBe('1');
     });
 
     it('Should warm up during initialization, the first step of every bookmark click', async () => {
         const connector = new JapScan();
         await connector.Initialize();
-        expect(probe.windows).toHaveLength(1);
-        // The chapter list which follows reuses that resolution instead of opening a window again.
+        expect(probe.requests).toHaveLength(1);
+        // The chapter list which follows reuses that resolution instead of requesting again.
         await connector.FetchChapters(manga);
-        expect(probe.windows).toHaveLength(1);
+        expect(probe.requests).toHaveLength(1);
     });
 
-    it('Should not reopen the window while the resolution is still valid', async () => {
+    it('Should not request the catalogue again while the resolution is still valid', async () => {
         const connector = new JapScan();
         await connector.FetchChapters(manga);
         await connector.FetchChapters(manga);
-        expect(probe.windows).toHaveLength(1);
+        expect(probe.requests).toHaveLength(1);
     });
 
     it('Should still deliver the chapters when the warm-up fails, without retrying at once', async () => {
@@ -114,12 +119,33 @@ describe('JapScan challenge warm-up from a bookmark', () => {
         const chapters = await connector.FetchChapters(manga);
         expect(chapters.map(chapter => chapter.Identifier)).toEqual([ '/manga/demo/1/' ]);
         await connector.FetchChapters(manga);
-        expect(probe.windows).toHaveLength(1);
+        expect(probe.requests).toHaveLength(1);
     });
 
-    it('Should share a single window between concurrent chapter lists', async () => {
+    it('Should not treat an interstitial as a resolution', async () => {
+        // The request came back with the challenge page: the session is NOT validated, so the
+        // next attempt must be allowed to request again (and therefore to reopen the window).
+        probe.usable = false;
+        const connector = new JapScan();
+        const chapters = await connector.FetchChapters(manga);
+        expect(chapters.map(chapter => chapter.Identifier)).toEqual([ '/manga/demo/1/' ]);
+        expect(probe.requests).toHaveLength(1);
+
+        // Past the retry guard, but far inside the 30 min validity window: a wrongly recorded
+        // resolution would keep the catalogue untouched here.
+        const realNow = Date.now;
+        const spy = vi.spyOn(Date, 'now').mockReturnValue(realNow() + SESSION_WARMUP_RETRY_MS + 1);
+        try {
+            await connector.FetchChapters(manga);
+        } finally {
+            spy.mockRestore();
+        }
+        expect(probe.requests).toHaveLength(2);
+    });
+
+    it('Should share a single warm-up between concurrent chapter lists', async () => {
         const connector = new JapScan();
         await Promise.all([ connector.FetchChapters(manga), connector.FetchChapters(manga) ]);
-        expect(probe.windows).toHaveLength(1);
+        expect(probe.requests).toHaveLength(1);
     });
 });
