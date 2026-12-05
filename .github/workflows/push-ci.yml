@@ -169,57 +169,9 @@ jobs:
           path: app/electron/bundle/
           if-no-files-found: error
 
-  bundles-macos:
-    name: Build macOS bundles (DMG x64 + arm64)
-    needs: ci
-    runs-on: macos-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-      - name: Install NodeJS
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          # Node 24 latest (npm 11.6+) : applique le champ racine `allowScripts`
-          # (prepare websocket-rpc autorisé, postinstall nw/carbon bloqués).
-          # Épinglé 24.0.0 avant → npm 11.3.0 ignorait allowScripts et lançait
-          # le postinstall nw (crash @node-rs/crc32 natif sur ubuntu).
-      - name: Cache Electron
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/electron-zips
-          key: electron-zips-${{ runner.os }}-${{ hashFiles('app/electron/package.json') }}
-      - name: Cache NPM Packages
-        uses: actions/cache@v4
-        with:
-          path: ~/Library/Caches/npm
-          key: npm-${{ runner.os }}-${{ hashFiles('**/package.json') }}
-          restore-keys: |
-            npm-${{ runner.os }}-
-      - name: Install NPM Packages
-        run: npm ci
-      - name: Download Build Artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: electron-build
-          path: app/electron/build
-      - name: Create macOS Bundles
-        working-directory: app/electron
-        env:
-          HAKUNEKO_ELECTRON_CACHE: ${{ runner.temp }}/electron-zips
-        run: node ./scripts/deploy-app.mjs
-      - name: Upload Bundle Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-bundles
-          path: app/electron/bundle/
-          if-no-files-found: error
-
   release:
     name: Publish release
-    needs: [bundles-windows, bundles-linux, bundles-macos]
+    needs: [bundles-windows, bundles-linux]
     # Fired on 3.x version tags (e.g. 3.0.4) - never on master (pristine
     # upstream).
     if: startsWith(github.ref, 'refs/tags/3.')
