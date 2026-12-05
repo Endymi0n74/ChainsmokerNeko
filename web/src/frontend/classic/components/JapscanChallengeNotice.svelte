@@ -2,6 +2,8 @@
     import { Modal, Button } from 'carbon-components-svelte';
 
     interface Props {
+        /** Display name of the connector, e.g. "JapScan". */
+        name: string;
         /** The site which was opened, shown as is in the dialog. */
         url: string;
         /** Called by "Ouvrir le manga": continue to the bookmark. */
@@ -10,7 +12,7 @@
         ondismiss: () => void;
     }
 
-    let { url, oncontinue, ondismiss }: Props = $props();
+    let { name, url, oncontinue, ondismiss }: Props = $props();
 </script>
 
 <Modal
@@ -18,7 +20,7 @@
     size="sm"
     open
     passiveModal
-    modalHeading="JapScan — défi Cloudflare"
+    modalHeading="{name} — défi Cloudflare"
     on:close={ondismiss}
 >
     <p class="cloudflare-text">
@@ -26,11 +28,11 @@
     </p>
     <p class="cloudflare-text">
         Validez-y le défi Cloudflare (la case « Vérifiez que vous êtes humain »), attendez que le
-        site s'affiche, puis fermez cette fenêtre. La session de l'application est alors débloquée
-        pour JapScan et le manga s'ouvre normalement.
+        site s'affiche, puis fermez cette fenêtre : la session de l'application est alors débloquée
+        pour {name}, et le manga s'ouvre normalement.
     </p>
     <p class="cloudflare-text">
-        Si aucune fenêtre ne s'est ouverte : <strong>Plugins</strong> → <strong>JapScan</strong> →
+        Si aucune fenêtre ne s'est ouverte : <strong>Plugins</strong> → <strong>{name}</strong> →
         le bouton en forme de globe, puis validez le défi de la même façon.
     </p>
     <div class="cloudflare-actions">

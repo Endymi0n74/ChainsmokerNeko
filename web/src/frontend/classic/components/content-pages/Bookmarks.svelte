@@ -63,6 +63,7 @@
 
 {#if challengeNotice}
     <JapscanChallengeNotice
+        name={challengeNotice.name}
         url={challengeNotice.url}
         oncontinue={() => {
             const bookmark = challengeNotice.bookmark;

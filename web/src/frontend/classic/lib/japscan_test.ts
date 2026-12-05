@@ -5,7 +5,7 @@ import type { Bookmark } from '../../../engine/providers/Bookmark';
 /** Only the fields the helper reads are needed. */
 const bookmarkOf = (identifier: string) => ({ Parent: { Identifier: identifier } } as unknown as Bookmark);
 
-const website = (identifier: string, uri: string) => ({ Identifier: identifier, URI: new URL(uri) });
+const website = (identifier: string, uri: string) => ({ Identifier: identifier, Title: 'JapScan', URI: new URL(uri) });
 
 describe('OpenChallengeWindow', () => {
     const open = vi.fn();
@@ -28,7 +28,7 @@ describe('OpenChallengeWindow', () => {
         vi.stubGlobal('HakuNeko', { PluginController: { WebsitePlugins: [ website(CHALLENGE_THROUGH_PLUGIN, 'https://www.japscan.foo/') ] } });
         const bookmark = bookmarkOf(CHALLENGE_THROUGH_PLUGIN);
 
-        expect(OpenChallengeWindow(bookmark)).toEqual({ bookmark, url: 'https://www.japscan.foo/' });
+        expect(OpenChallengeWindow(bookmark)).toEqual({ bookmark, name: 'JapScan', url: 'https://www.japscan.foo/' });
         expect(open).toHaveBeenCalledWith('https://www.japscan.foo/', '_blank', 'noopener');
     });
 

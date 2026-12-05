@@ -12,6 +12,8 @@
     import { Store as UI } from '../stores/Stores.svelte';
     import { coinflip } from '../lib/transitions';
     import { ExtractUnicodeFlagFromTags } from '../lib/flags';
+    import JapscanChallengeNotice from './JapscanChallengeNotice.svelte';
+    import { OpenChallengeWindow, type ChallengeNotice } from '../lib/japscan';
 
     import type {
         MediaContainer,
@@ -32,6 +34,16 @@
 
     // Bookmarks
     let isBookmarked=$state(false);
+    /** Bookmark held back by the info dialog, waiting for the user to acknowledge it. */
+    let challengeNotice = $state<ChallengeNotice>();
+
+    function asksForWebsiteWindow(entry: MediaContainer2 | Bookmark): boolean {
+        if (!(entry instanceof Bookmark)) return false;
+        const notice = OpenChallengeWindow(entry);
+        if (!notice) return false;
+        challengeNotice = notice;
+        return true;
+    }
     let isMediaOrphanedBookmark = $state(true);
     $effect(() => {
         if(!media) return;
@@ -158,7 +170,9 @@
         class="title"
         onclick={(e: MouseEvent) => {
             e.preventDefault();
-            if(!isMediaOrphanedBookmark) UI.selectedMedia = media;
+            if (isMediaOrphanedBookmark) return;
+            if (asksForWebsiteWindow(media)) return;
+            UI.selectedMedia = media;
         }}
     >
         {#if ExtractUnicodeFlagFromTags(media.Tags.Value)}
@@ -180,6 +194,19 @@
         />
     {/if}
 </div>
+
+{#if challengeNotice}
+    <JapscanChallengeNotice
+        name={challengeNotice.name}
+        url={challengeNotice.url}
+        oncontinue={() => {
+            const bookmark = challengeNotice.bookmark;
+            challengeNotice = undefined;
+            UI.selectedMedia = bookmark;
+        }}
+        ondismiss={() => (challengeNotice = undefined)}
+    />
+{/if}
 
 <style>
     .media {
