@@ -126,18 +126,14 @@
     </Tile>
 {/if}
 
-{#if challengeNotice}
-    <JapscanChallengeNotice
-        name={challengeNotice.name}
-        url={challengeNotice.url}
-        oncontinue={() => {
-            const bookmark = challengeNotice.bookmark;
-            challengeNotice = undefined;
-            void openBookmark(bookmark);
-        }}
-        ondismiss={() => (challengeNotice = undefined)}
-    />
-{/if}
+<JapscanChallengeNotice
+    notice={challengeNotice}
+    onopen={(bookmark) => {
+        challengeNotice = undefined;
+        void openBookmark(bookmark);
+    }}
+    ondismiss={() => (challengeNotice = undefined)}
+/>
 
 <style>
     :global(#Suggestions) {

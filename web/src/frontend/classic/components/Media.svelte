@@ -189,24 +189,21 @@
             tooltipPosition="left"
             onclick={(e:MouseEvent) => {
                 e.preventDefault();
+                if (asksForWebsiteWindow(media)) return;
                 UI.selectedMedia = media;
             }}
         />
     {/if}
 </div>
 
-{#if challengeNotice}
-    <JapscanChallengeNotice
-        name={challengeNotice.name}
-        url={challengeNotice.url}
-        oncontinue={() => {
-            const bookmark = challengeNotice.bookmark;
-            challengeNotice = undefined;
-            UI.selectedMedia = bookmark;
-        }}
-        ondismiss={() => (challengeNotice = undefined)}
-    />
-{/if}
+<JapscanChallengeNotice
+    notice={challengeNotice}
+    onopen={(bookmark) => {
+        challengeNotice = undefined;
+        UI.selectedMedia = bookmark;
+    }}
+    ondismiss={() => (challengeNotice = undefined)}
+/>
 
 <style>
     .media {
