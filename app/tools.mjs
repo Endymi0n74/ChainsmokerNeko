@@ -61,13 +61,15 @@ export async function download(source, target) {
  * Run the given command within a spawned shell.
  * @param command - The command including arguments
  * @param cwd - The current working directory for the spawned shell
+ * @param env - Additional environment variables, merged over the current process environment
  * @returns A promise that is resolved when the process finished succesfully, otherwise a rejected promise
  */
-export async function run(command, cwd) {
+export async function run(command, cwd, env = {}) {
     return new Promise((resolve, reject) => {
         console.log('Shell Exec:', command);
         const proc = exec(command, {
-            cwd: cwd ? path.resolve(cwd) : undefined
+            cwd: cwd ? path.resolve(cwd) : undefined,
+            env: { ...process.env, ...env },
         });
         proc.stdout.pipe(process.stdout);
         proc.stderr.pipe(process.stderr);
