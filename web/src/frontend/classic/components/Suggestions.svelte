@@ -8,6 +8,9 @@
 
     import type { Bookmark } from '../../../engine/providers/Bookmark';
 
+    import JapscanChallengeNotice from './JapscanChallengeNotice.svelte';
+    import { OpenChallengeWindow, type ChallengeNotice } from '../lib/japscan';
+
     import MediaIcon from '../../../img/media.webp';
 
     import { Key as GlobalKey } from '../../../engine/SettingsGlobal';
@@ -19,14 +22,14 @@
     } from '../../../engine/providers/MediaPlugin';
 
     const setting = HakuNeko.SettingsManager.OpenScope().Get<Check>(GlobalKey.CheckNewContent);
-    let checkNewContent = setting.Value;
+    let checkNewContent = $state(setting.Value);
     setting.Subscribe(value => {
         if(value) refreshSuggestions();
         checkNewContent = value;
     });
 
-    let suggestions: Bookmark[] = [];
-    let isRefreshing = false;
+    let suggestions = $state<Bookmark[]>([]);
+    let isRefreshing = $state(false);
     async function refreshSuggestions(force = false) {
         if (isRefreshing) return;
         isRefreshing = true;
@@ -49,13 +52,25 @@
     HakuNeko.BookmarkPlugin.Entries.Subscribe(() => refreshSuggestions());
     HakuNeko.ItemflagManager.ContainerFlagsEventChannel.Subscribe(() => refreshSuggestions());
 
-    async function selectBookmark(bookmark: Bookmark) {
+    /** Bookmark held back by the info dialog, waiting for the user to acknowledge it. */
+    let challengeNotice = $state<ChallengeNotice>();
+
+    async function openBookmark(bookmark: Bookmark) {
         let unFlaggedContent = await bookmark.GetUnflaggedContent();
         UI.selectedPlugin = HakuNeko.BookmarkPlugin;
         UI.selectedMedia = bookmark;
         UI.selectedItem = unFlaggedContent[
             unFlaggedContent.length - 1
         ] as MediaContainer<MediaItem>;
+    }
+
+    async function selectBookmark(bookmark: Bookmark) {
+        const notice = OpenChallengeWindow(bookmark);
+        if (notice) {
+            challengeNotice = notice;
+            return;
+        }
+        await openBookmark(bookmark);
     }
 </script>
 
@@ -109,6 +124,18 @@
             </ClickableTile>
         {/each}
     </Tile>
+{/if}
+
+{#if challengeNotice}
+    <JapscanChallengeNotice
+        url={challengeNotice.url}
+        oncontinue={() => {
+            const bookmark = challengeNotice.bookmark;
+            challengeNotice = undefined;
+            void openBookmark(bookmark);
+        }}
+        ondismiss={() => (challengeNotice = undefined)}
+    />
 {/if}
 
 <style>
