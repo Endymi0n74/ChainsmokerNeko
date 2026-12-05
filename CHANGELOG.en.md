@@ -37,7 +37,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Validation
 
-- Full unit suites: web **2522 passed** (5 skipped, 1 todo), Electron **59/59**; e2e **855/855**.
+- Full unit suites: web **2522 passed** (5 skipped, 1 todo), Electron **60/60**; e2e **855/855**.
 - `npm run check --workspace=web`: tsc, ESLint, svelte-check, vue-tsc and coding rules green.
 - Targeted `changelog_test.ts` + `BumpVersion_test.ts`: **23/23 passed**.
 - Windows x64 **3.0.49** bundle built locally for human validation before publication.

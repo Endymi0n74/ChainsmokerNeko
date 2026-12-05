@@ -133,20 +133,6 @@ export class Bookmark extends MediaContainer<MediaChild> {
         await this.chaptersChanged.Dispatch();
     }
 
-    /**
-     * Memorize the current list of entries as list of last known entries,
-     * so future requests with {@link GetNewEntries} will be based on these known entries.
-     */
-    /*
-    public async ApplyEntriesAsKnownEntries(): Promise<void> {
-        if(this.Entries.Value.length > 0) {
-            this.updated.Value = new Date();
-        } else {
-            // TODO: No entries available, maybe website is broken or entries not yet updated?
-        }
-    }
-    */
-
     public LinkTracker(tracker: MediaInfoTracker, infoID: string) {
         this.tracker = tracker;
         this.infoID = infoID;

@@ -34,7 +34,7 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 ### Validation
 
-- Unitaires complets : web **2522 réussis** (5 ignorés, 1 todo), Electron **59/59** ; e2e **855/855**.
+- Unitaires complets : web **2522 réussis** (5 ignorés, 1 todo), Electron **60/60** ; e2e **855/855**.
 - `npm run check --workspace=web` : tsc, ESLint, svelte-check, vue-tsc et règles de code verts.
 - Tests ciblés `changelog_test.ts` + `BumpVersion_test.ts` : **23/23 réussis**.
 - Bundle Windows x64 **3.0.49** construit localement pour validation humaine avant publication.
