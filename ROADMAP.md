@@ -16,7 +16,7 @@ projet**, avec une promesse de non-régression.
 - **v2.0.x** (18 août) : installateur NSIS, série de correctifs — la convention passe au patch.
 - **v3.0.0** (26 août) : majeure — les 17 connecteurs sont **câblés** dans `_index.ts` (opt-in fork challenge handling), tests de régression e2e (MangaNova, ScanManga, Cloudflare), fix VirtualList bookmarks, sentinel cookies ScanManga.
 - **v3.0.1 → v3.0.4** (1→5 sept) : JapScan reader-first + probe harvest (volumes complets 204/204, validé utilisateur sur la 3.0.4), timeouts téléchargement (stall 15s, watchdog, `CHAPTER_UPDATE_TIMEOUT_MS = 300s`), exports PDF/CBZ/omnibus + `CloudFlareRenewal`, fusion upstream fork-first et restructuration **2 branches** (`master` = miroir pristine upstream, `chainsmoker` = ligne produit) — voir `SYNC.md`.
-- Releases publiées par la CI au push d'un tag `3.*` sur `chainsmoker` (8 artefacts, Windows + Linux).
+- Releases publiées par la CI au push d'un tag `3.*` sur `chainsmoker` (10 artefacts, 3 OS).
 
 ## Périmètre embarqué dans la 2.0.0
 
@@ -52,7 +52,7 @@ projet**, avec une promesse de non-régression.
 
 ### Application & distribution
 - Renommage de l'exécutable en **hakuneko(.exe)**.
-- Bundles **Windows (ia32/x64/arm64), Linux (AppImage, deb)** via CI.
+- Bundles **Windows (ia32/x64/arm64), macOS (dmg), Linux (snap)** via CI.
 - **Mise à jour automatique** (electron-updater) + notification + bouton.
 - Version affichée dans la barre latérale, le lecteur, le splash et les
   paramètres.

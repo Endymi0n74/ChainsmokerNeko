@@ -11,8 +11,9 @@
 
 ### Linux
 
-[![](https://img.shields.io/github/downloads/manga-download/haruneko/{TAG}/{LINUX_X64_APPIMAGE}.svg?label=linux%2064-Bit%20x86%20(AppImage)&logo=linux&logoColor=E95420)](https://github.com/manga-download/haruneko/releases/download/{TAG}/{LINUX_X64_APPIMAGE})  
-[![](https://img.shields.io/github/downloads/manga-download/haruneko/{TAG}/{LINUX_X64_DEB}.svg?label=linux%2064-Bit%20x86%20(deb)&logo=debian&logoColor=E95420)](https://github.com/manga-download/haruneko/releases/download/{TAG}/{LINUX_X64_DEB})
+`.AppImage` and `.deb` (amd64) builds are attached to every release.
+
+> This template is not used by the release workflow, which publishes `--generate-notes`.
 
 ## Appendix
 
