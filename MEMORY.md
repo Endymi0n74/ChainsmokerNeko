@@ -1,6 +1,74 @@
 # Mémoire du projet — ChainsmokerNeko (fork Haruneko)
 
 > Fichier de contexte pour les sessions Freebuff. À lire en début de session.
+> Session 6 déc. 2026 (**3.0.49 publiée**) : release GitHub
+> https://github.com/Endymi0n74/ChainsmokerNeko/releases/tag/3.0.49, huit artefacts Windows/Linux
+> (macOS retiré), notes bilingues. Le workflow du tag a construit et publié les assets ; le zip
+> portable x64 CI `ChainsmokerNeko-v3.0.49-win32-x64.zip` (145 507 865 octets, SHA-256
+> `f402f0fce247d175d1b533bb573af13177ffa408570f8f6946e0cae9d50c478a`) a été téléchargé, testé
+> avec 7-Zip, manifeste 3.0.49, exe `3.0.49.0`, notes EN présentes, aucune donnée utilisateur.
+> Le zip local validé par l'utilisateur (145 639 047 octets, SHA-256 `928eb614…`) reste dans
+> `app/electron/bundle/`. Commits de préparation : `3ef6699` build/e2e, `bb1baf8` UI,
+> `83c39f7` release, `92cd17c` README ; tag `3.0.49`. Contrôles : web 2522/2528, Electron 60,
+> e2e 855, checks web/Electron et `check:versions` verts. Caches `.tmp`, `app/electron/.tmp`,
+> builds web/nw/docs et ancien bundle supprimés ; `app/electron/build/package.json` (suivi)
+> conservé.
+> Session 5 déc. 2026 (**e2e réparé sur npm 11.19**) : `npm run test:e2e` échouait à
+> l'installation du workspace `app/nw` avec `EALLOWSCRIPTS` — npm exporte la valeur
+> `allow-scripts` du `.npmrc` utilisateur dans `npm_config_allow_scripts` pour les scripts
+> de cycle de vie, et l'installation imbriquée de la dépendance git `websocket-rpc` la
+> rejette comme un drapeau CLI. L'installation de `app/nw/scripts/build-app.mjs` passe
+> désormais une valeur blanche (politique vide) pour cette variable, et le manifeste
+> généré reprend le champ `allowScripts` racine afin d'autoriser explicitement le
+> `prepare` de websocket-rpc ; `app/tools.mjs` accepte un environnement supplémentaire
+> pour ses processus enfants. Vérifié : `npm run test:e2e` construit web, nw, Electron et
+> docs puis lance Vitest — 855/855, 5 fichiers, exit 0. Pour y arriver, l'icône
+> `MangaMoins.webp` a été réencodée en 112×112 WebP (3 930 octets, cwebp qualité 65)
+> afin de passer sous la limite d'inlining de Vite (4 096 octets), et le fixture classique
+> lit le titre du chapitre dans `a.title > span[title]` car l'ancre contient aussi le
+> drapeau de langue ; la liste des chapitres MangaDex dispose de 15 s et le chargement des
+> 14 images de preview de 30 s (boucle à échéance unique dans `GetPreviewImageLinks`).
+> Session 5 déc. 2026 (**lignes de médias virtualisées**) : les `div.media` qui enveloppaient
+> chaque ligne de `MediaSelect` ont été retirés (les deux branches rendent `<Media>` directement,
+> le fixture e2e vise `#MediaList > div.media`), et `VIRTUAL_ITEM_HEIGHT` (25,6 px) est remplacé
+> par la mesure d'une ligne rendue (hauteur réelle 22,390625 px = 1,6em sur la police Carbon
+> 0,875rem), avec repli 22,4 px. Vérifié sur le build Electron, 120 entrées : `scrollHeight`
+> 2687 px pour 120 × 22,390625 = 2686,875 (les ~3 px du bas viennent du bouton de ligne qui
+> déborde), lignes contiguës de 1 à 120, pas de saut au défilement, dernière ligne alignée,
+> sélection sans déplacement ; `npm run check` 0/0, builds web/Electron verts.
+> Session 5 déc. 2026 (**fenêtre du site réutilisée**) : `websiteWindow.ts` garde une fenêtre
+> visible par site (`Map<Identifier, { window, url }>`) ; play, titre, « Browse Chapters », tuiles
+> de favoris et boutons globe (classique et fluent) réutilisent cette fenêtre au lieu de rappeler
+> `window.open`, donc une page où le défi vient d'être validé n'est pas rechargée. Si le registre
+> ne la connaît pas (fenêtre du moteur, rechargement du renderer), l'IPC de focus la retrouve par
+> origine avant d'en ouvrir une. Un lien collé sur une autre page ouvre une fenêtre séparée sans
+> toucher la fenêtre validée, et réutilise uniquement une fenêtre déjà sur la même URL. `opener`
+> est remis à null, une fenêtre fermée est oubliée et remplacée, et le dialogue distingue `reused`,
+> `opened` et le cas où le navigateur a bloqué le pop-up. Le focus cross-origin passe par
+> `ApplicationWindow::FocusWebsiteWindow` (processus principal, appariement URL exacte puis
+> origine), sinon le `focus()` JS est ignoré par Electron. Vérifié sur le build Electron avec un
+> faux JapScan local : play/titre/Browse/globe → même cible et `pageLoads`/`timeOrigin` inchangés,
+> fenêtre du site focusée ; après reload de l'app, le titre retrouve la fenêtre sans nouvel onglet ;
+> un lien collé différent ouvre une fenêtre séparée, la cible validée reste intacte ; nouvelle
+> cible après fermeture. Deux clics rapides partagent une seule ouverture (verrou par site dans
+> `pendingWindows`). `npm run check` 0/0, vitest 2520 réussis (+9), tests Electron 59, build vert.
+> Pas de bump ni de release.
+> Session 5 déc. 2026 (**badge « non lus » réactif**) : le badge/play d'une ligne de favori
+> (`Media.svelte`) se met à jour quand les chapitres changent : les favoris émettent
+> `Bookmark.ChaptersChanged` après chaque `Update()` (signal stable même si l'origine du favori
+> est remplacée par le catalogue), les autres conteneurs gardent l'abonnement à `Entries`, et
+> les notifications de flags/chapitres sont coalescées en un seul recalcul, sans second calcul
+> dû au canal de flags pendant un scan (l'appel `LoadContainerFlags` redondant a été retiré de
+> `RefreshAllFlags` ; la vue Suggestions dérive son propre compteur). `BookmarkPlugin.Load`
+> conserve les instances inchangées (clé de
+> stockage factorisée dans `Bookmark.StorageKeyFor`), donc le bouton Update ne vide plus les
+> chapitres déjà lus d'une origine stand-in. Vérifié sur le build Electron local avec un favori
+> MangaNova à chapitres simulés : ancien code 3→3 malgré 4 chapitres et 0 événement de flags,
+> nouveau code 3→4 (scan), 3→5 (Update du média et bouton Update), 3→4 après remplacement de
+> l'origine (0 événement), stand-in conservé au bouton Update, disparition à la lecture complète,
+> réapparition à 1 sur un nouveau chapitre (0 événement), bouton play activé (4 chapitres
+> listés) ; `npm run check` 0/0, vitest 2511 réussis (+4), builds web/Electron verts. Pas encore
+> de bump ni de release.
 > Session 5 déc. 2026 (**macOS retiré des releases**) : le job `bundles-macos` (DMG x64 +
 > arm64, `macos-latest`) est supprimé de `.github/workflows/push-ci.yml` et `release` n'attend
 > plus que `bundles-windows` + `bundles-linux` → **8 artefacts** (3 zips, 3 NSIS, AppImage,
