@@ -1,4 +1,5 @@
 import { vi, describe, it, expect } from 'vitest';
+import './RegExpSafe';
 import type { ISettings, SettingsManager } from './SettingsManager';
 import type { StorageController } from './StorageController';
 import { PluginController } from './PluginController';
@@ -30,6 +31,33 @@ describe('PluginController', () => {
 
             expect(total).toBeGreaterThan(0);
             expect(fixture.MockSettingsManager.OpenScope).toHaveBeenCalledTimes(total);
+        });
+    });
+
+    describe('FindWebsite', () => {
+
+        it('Should find the website whose connector accepts the given URL', async () => {
+            const fixture = new TestFixture();
+            const testee = fixture.CreateTestee();
+
+            expect(testee.FindWebsite('https://www.japscan.foo/manga/one-piece/')?.Identifier).toBe('japscan');
+        });
+
+        it('Should not find a website for an unsupported URL', async () => {
+            const fixture = new TestFixture();
+            const testee = fixture.CreateTestee();
+
+            expect(testee.FindWebsite('https://example.com/')).toBeUndefined();
+        });
+
+        it('Should answer with the first website which claims the URL', async () => {
+            const fixture = new TestFixture();
+            const testee = fixture.CreateTestee();
+            const [ first, second ] = testee.WebsitePlugins;
+            Object.defineProperty(first, 'Scraper', { value: { ValidateMangaURL: () => true } });
+            Object.defineProperty(second, 'Scraper', { value: { ValidateMangaURL: () => true } });
+
+            expect(testee.FindWebsite('https://example.com/')).toBe(first);
         });
     });
 

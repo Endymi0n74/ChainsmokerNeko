@@ -52,8 +52,10 @@
     HakuNeko.BookmarkPlugin.Entries.Subscribe(() => refreshSuggestions());
     HakuNeko.ItemflagManager.ContainerFlagsEventChannel.Subscribe(() => refreshSuggestions());
 
-    /** Bookmark held back by the info dialog, waiting for the user to acknowledge it. */
+    /** Website window opened for a bookmark; set while the info dialog waits for the user. */
     let websiteWindow = $state<WebsiteWindowRequest>();
+    /** Bookmark held back by the info dialog, waiting for the user to acknowledge it. */
+    let pendingBookmark = $state<Bookmark>();
 
     async function openBookmark(bookmark: Bookmark) {
         let unFlaggedContent = await bookmark.GetUnflaggedContent();
@@ -67,6 +69,7 @@
     async function selectBookmark(bookmark: Bookmark) {
         const request = OpenWebsiteWindow(bookmark);
         if (request) {
+            pendingBookmark = bookmark;
             websiteWindow = request;
             return;
         }
@@ -128,11 +131,18 @@
 
 <WebsiteWindowNotice
     request={websiteWindow}
-    onvalidated={(bookmark) => {
+    onvalidated={() => {
+        const bookmark = pendingBookmark;
         websiteWindow = undefined;
-        void openBookmark(bookmark);
+        pendingBookmark = undefined;
+        if (bookmark) {
+            void openBookmark(bookmark);
+        }
     }}
-    ondismiss={() => (websiteWindow = undefined)}
+    ondismiss={() => {
+        websiteWindow = undefined;
+        pendingBookmark = undefined;
+    }}
 />
 
 <style>

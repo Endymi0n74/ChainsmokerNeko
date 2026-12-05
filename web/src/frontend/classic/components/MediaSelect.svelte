@@ -19,6 +19,7 @@
     // UI: Components
     import Media from './Media.svelte';
     import Tracker from './Tracker.svelte';
+    import WebsiteWindowNotice from './WebsiteWindowNotice.svelte';
     // UI : Stores
     import {Store as UI } from '../stores/Stores.svelte';
     import { Settings } from '../stores/Settings.svelte';
@@ -31,6 +32,7 @@
     import { Exception } from '../../../engine/Error';
     import { FrontendResourceKey as R } from '../../../i18n/ILocale';
     import { resizeBar } from '../lib/actions';
+    import { OpenWebsiteWindowForURL, type WebsiteWindowRequest } from '../lib/websiteWindow';
     import type { MediaContainer2 } from '../Types';
     import { SetFuseCollection, SearchFuse } from '../../../engine/FuseSearch';
 
@@ -187,42 +189,79 @@
     let pasteError = $state<{ name: string, message: string } | undefined>();
     /** `true` while a paste attempt is resolving its link (which may include a Cloudflare challenge window). */
     let isPasting = $state(false);
+    /** Website window opened for a pasted link; set while the info dialog waits for the user. */
+    let websiteWindow = $state<WebsiteWindowRequest>();
+    /** Pasted link held back until the website's challenge is validated. */
+    let pendingPasteLink: string = undefined;
 
     async function onMediaPasteURL(_event: Event) {
         if (isPasting) {
             return;
         }
+        // Taken before the clipboard read: the read is asynchronous, so two fast clicks would
+        // otherwise both pass the guard and open two windows.
         isPasting = true;
         pasteError = undefined;
         try {
             const link = new URL(await navigator.clipboard.readText()).href;
-            for (const website of HakuNeko.PluginController.WebsitePlugins) {
-                const media = await website.TryGetEntry(link);
-                if (media) {
-                    UI.selectedItem= undefined;
-                    mediaNameFilter = '';
-                    if (!UI.selectedPlugin?.IsSameAs(media.Parent)) {
-                        disablePluginRefresh = true;
-                        UI.selectedPlugin = media.Parent;
-                    }
-                    if (!UI.selectedMedia?.IsSameAs(media)) {
-                        UI.selectedMedia = media;
-                        medias = [media];
-                        loadPlugin = Promise.resolve(media.Parent);
-                    }
-                    return;
-                }
+            // A site which only works through its window gets that window first: resolving the
+            // link straight away hands it to the engine, which meets the site's challenge in its
+            // own window and falls back on it. Same window and dialog as clicking a bookmark.
+            const request = OpenWebsiteWindowForURL(link);
+            if (request) {
+                pendingPasteLink = link;
+                websiteWindow = request;
+                return;
             }
-            throw new Exception(R.Frontend_Media_PasteLink_NotFoundError, link);
+            await resolvePastedLink(link);
         } catch (error) {
-            console.warn(error);
-            pasteError = {
-                name: error instanceof Error ? error.name : 'Error',
-                message: error instanceof Error ? error.message : String(error),
-            };
+            reportPasteError(error);
+        } finally {
+            // Also releases the guard when the dialog took over: the link then waits for the user.
+            isPasting = false;
+        }
+    }
+
+    /** Resolves a pasted link into the media it designates and selects it. */
+    async function resolvePastedLink(link: string) {
+        for (const website of HakuNeko.PluginController.WebsitePlugins) {
+            const media = await website.TryGetEntry(link);
+            if (media) {
+                UI.selectedItem= undefined;
+                mediaNameFilter = '';
+                if (!UI.selectedPlugin?.IsSameAs(media.Parent)) {
+                    disablePluginRefresh = true;
+                    UI.selectedPlugin = media.Parent;
+                }
+                if (!UI.selectedMedia?.IsSameAs(media)) {
+                    UI.selectedMedia = media;
+                    medias = [media];
+                    loadPlugin = Promise.resolve(media.Parent);
+                }
+                return;
+            }
+        }
+        throw new Exception(R.Frontend_Media_PasteLink_NotFoundError, link);
+    }
+
+    /** Runs the resolution the dialog held back, with the list's progress feedback. */
+    async function validatePastedLink(link: string) {
+        isPasting = true;
+        try {
+            await resolvePastedLink(link);
+        } catch (error) {
+            reportPasteError(error);
         } finally {
             isPasting = false;
         }
+    }
+
+    function reportPasteError(error: unknown) {
+        console.warn(error);
+        pasteError = {
+            name: error instanceof Error ? error.name : 'Error',
+            message: error instanceof Error ? error.message : String(error),
+        };
     }
 
     async function selectPlugin(item: string) {
@@ -369,6 +408,22 @@
     > </div>
 
 </div>
+
+<WebsiteWindowNotice
+    request={websiteWindow}
+    onvalidated={() => {
+        const link = pendingPasteLink;
+        websiteWindow = undefined;
+        pendingPasteLink = undefined;
+        if (link) {
+            void validatePastedLink(link);
+        }
+    }}
+    ondismiss={() => {
+        websiteWindow = undefined;
+        pendingPasteLink = undefined;
+    }}
+/>
 
 <style>
     #Media {

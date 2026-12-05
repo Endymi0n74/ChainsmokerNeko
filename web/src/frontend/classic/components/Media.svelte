@@ -198,9 +198,9 @@
 
 <WebsiteWindowNotice
     request={websiteWindow}
-    onvalidated={(bookmark) => {
+    onvalidated={() => {
         websiteWindow = undefined;
-        UI.selectedMedia = bookmark;
+        UI.selectedMedia = media;
     }}
     ondismiss={() => (websiteWindow = undefined)}
 />

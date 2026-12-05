@@ -1,13 +1,12 @@
 <script lang="ts">
     import { Modal, Button } from 'carbon-components-svelte';
-    import type { Bookmark } from '../../../engine/providers/Bookmark';
     import type { WebsiteWindowRequest } from '../lib/websiteWindow';
 
     interface Props {
-        /** Set when a bookmark waits for its website window; the dialog renders nothing otherwise. */
+        /** Set when a website window was opened; the dialog renders nothing otherwise. */
         request?: WebsiteWindowRequest;
-        /** Called by "J'ai validé le défi": the bookmark may now be opened. */
-        onvalidated: (bookmark: Bookmark) => void;
+        /** Called by "J'ai validé le défi": the caller may now carry on. */
+        onvalidated: () => void;
         /** Called by "Plus tard" and by the close button. */
         ondismiss: () => void;
     }
@@ -38,7 +37,7 @@
             la même façon.
         </p>
         <div class="website-actions">
-            <Button kind="primary" on:click={() => onvalidated(request.bookmark)}>
+            <Button kind="primary" on:click={onvalidated}>
                 J'ai validé le défi
             </Button>
             <Button kind="ghost" on:click={ondismiss}>Plus tard</Button>

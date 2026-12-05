@@ -8,8 +8,10 @@
     import WebsiteWindowNotice from '../WebsiteWindowNotice.svelte';
     import { OpenWebsiteWindow, type WebsiteWindowRequest } from '../../lib/websiteWindow';
 
-    /** Bookmark held back by the info dialog, waiting for the user to acknowledge it. */
+    /** Website window opened for a bookmark; set while the info dialog waits for the user. */
     let websiteWindow = $state<WebsiteWindowRequest>();
+    /** Bookmark held back by the info dialog, waiting for the user to acknowledge it. */
+    let pendingBookmark = $state<Bookmark>();
 
     function openBookmark(bookmark: Bookmark) {
         UI.selectedPlugin = HakuNeko.BookmarkPlugin;
@@ -20,6 +22,7 @@
     function selectBookmark(bookmark: Bookmark) {
         const request = OpenWebsiteWindow(bookmark);
         if (request) {
+            pendingBookmark = bookmark;
             websiteWindow = request;
             return;
         }
@@ -63,11 +66,18 @@
 
 <WebsiteWindowNotice
     request={websiteWindow}
-    onvalidated={(bookmark) => {
+    onvalidated={() => {
+        const bookmark = pendingBookmark;
         websiteWindow = undefined;
-        openBookmark(bookmark);
+        pendingBookmark = undefined;
+        if (bookmark) {
+            openBookmark(bookmark);
+        }
     }}
-    ondismiss={() => (websiteWindow = undefined)}
+    ondismiss={() => {
+        websiteWindow = undefined;
+        pendingBookmark = undefined;
+    }}
 />
 
 <style>

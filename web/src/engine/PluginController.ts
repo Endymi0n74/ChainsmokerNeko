@@ -1,5 +1,6 @@
 import type { MediaInfoTracker } from './trackers/IMediaInfoTracker';
 import type { MediaContainer, MediaChild } from './providers/MediaPlugin';
+import { MangaPlugin } from './providers/MangaPlugin';
 import type { SettingsManager } from './SettingsManager';
 import type { StorageController } from './StorageController';
 import * as mocks from './websites/_mocks_/_index';
@@ -25,6 +26,16 @@ export class PluginController {
 
     public get WebsitePlugins(): ReadonlyArray<TWebsite> {
         return this._websites;
+    }
+
+    /**
+     * The website whose connector accepts the given {@link url}, in the same order the paste
+     * resolution asks them. Kept here, next to the plugin list, so a link pasted into the UI is
+     * classified exactly as the engine classifies it.
+     * @param url - The link to classify.
+     */
+    public FindWebsite(url: string): MangaPlugin | undefined {
+        return this._websites.find((website): website is MangaPlugin => website instanceof MangaPlugin && website.Scraper.ValidateMangaURL(url));
     }
 
     public get InfoTrackers(): ReadonlyArray<MediaInfoTracker> {
