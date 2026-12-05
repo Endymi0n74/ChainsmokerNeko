@@ -22,11 +22,14 @@ et l'application installée se met à jour elle-même depuis les releases.
 |---|---|---|
 | Windows 10/11 x64 · ia32 · arm64 | `.zip` portable ou `setup.exe` (NSIS) | validé |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | non testé |
-| macOS x64 · arm64 | `.dmg` | non testé |
 
-Chaque release embarque dix artefacts. Seuls les paquets Windows sont validés en
-usage réel : les builds Linux et macOS sont produits par la CI mais n'ont pas été
-exercés — leur nom de fichier porte `.untested` pour que ce soit visible.
+Chaque release embarque huit artefacts. Seuls les paquets Windows sont validés en
+usage réel : les builds Linux sont produits par la CI mais n'ont pas été exercés —
+leur nom de fichier porte `.untested` pour que ce soit visible.
+
+macOS n'est plus distribué : les DMG x64 et arm64 ne sont plus construits, le job
+`bundles-macos` a été retiré du workflow de publication. Les releases antérieures à
+ce retrait les contiennent encore, sans être testées.
 
 ## 📸 Aperçu
 

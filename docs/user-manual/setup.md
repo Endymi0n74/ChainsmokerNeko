@@ -18,7 +18,13 @@ In case the binary file is missing, ensure that it was not removed by your anti-
 
 ## MacOS
 
-1. Download the latest DMG image matching your architecture
+::: warning IMPORTANT
+No macOS bundle is published anymore: the x64 and arm64 DMG images are no longer built, the
+`bundles-macos` job has been removed from the release workflow. The DMG images of releases
+older than that removal can still be installed the way described below.
+:::
+
+1. Download a DMG image matching your architecture (from an older release)
 2. Mount and open the DMG image with Finder
 3. Copy the _HakuNeko.app_ application to your local _Applications_ folder
 4. Open Launchpad and start _HakuNeko_

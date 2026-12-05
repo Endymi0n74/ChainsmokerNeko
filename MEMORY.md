@@ -1,6 +1,20 @@
 # Mémoire du projet — ChainsmokerNeko (fork Haruneko)
 
 > Fichier de contexte pour les sessions Freebuff. À lire en début de session.
+> Session 5 déc. 2026 (**macOS retiré des releases**) : le job `bundles-macos` (DMG x64 +
+> arm64, `macos-latest`) est supprimé de `.github/workflows/push-ci.yml` et `release` n'attend
+> plus que `bundles-windows` + `bundles-linux` → **8 artefacts** (3 zips, 3 NSIS, AppImage,
+> `.deb`). Motif : ses échecs intermittents au démontage du volume (`hdiutil detach`, `Resource
+> busy`) ont coûté deux relances à la 3.0.48. Toutes les promesses documentaires alignées :
+> tableau des plateformes et comptage des README FR/EN, liste d'artefacts d'AGENTS.md §4,
+> section MacOS de `.github/RELEASE_TEMPLATE/pre-release.md` et de `docs/user-manual/setup.md`
+> (qui renvoie désormais aux anciennes releases). `app/electron/scripts/deploy-app.mjs` n'est
+> pas touché, le job `macos-latest` de `pull-request-ci.yml` (contrôle de PR, aucun artefact)
+> non plus. Les entrées CHANGELOG antérieures (10 artefacts, flake `hdiutil`) restent telles
+> quelles : c'est l'histoire des releases déjà publiées.
+> Même session : un clic sur un **favori JapScan** ouvre désormais la fenêtre du site (l'appel
+> du bouton globe de la liste des plugins) et affiche une info expliquant d'y valider le défi
+> Cloudflare, avec un bouton « Ouvrir le manga » ; le moteur et le connecteur ne changent pas.
 > Session 4 déc. 2026 (**correctif prêt, NON publié** — « clic validé, il revient » : le site garde
 > à la fois son interstitiel ET son contrôle après le clic (Turnstile en shadow root fermé), donc
 > `hasRealWidget` restait vrai pour toute la vie du document et le mute de la 3.0.48 ne pouvait plus

@@ -22,11 +22,14 @@ updates itself from the releases.
 |---|---|---|
 | Windows 10/11 x64 · ia32 · arm64 | portable `.zip` or `setup.exe` (NSIS) | validated |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | untested |
-| macOS x64 · arm64 | `.dmg` | untested |
 
-Every release ships ten artifacts. Only the Windows packages are validated in real use:
-the Linux and macOS builds are produced by CI but have not been exercised — their file
-names carry `.untested` so this stays visible.
+Every release ships eight artifacts. Only the Windows packages are validated in real use:
+the Linux builds are produced by CI but have not been exercised — their file names carry
+`.untested` so this stays visible.
+
+macOS is no longer distributed: the x64 and arm64 DMGs are no longer built, the
+`bundles-macos` job has been removed from the release workflow. Releases older than that
+removal still carry them, untested.
 
 ## 📸 Screenshots
 

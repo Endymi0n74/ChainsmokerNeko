@@ -9,11 +9,6 @@
 
 [![](https://img.shields.io/github/downloads/manga-download/haruneko/{TAG}/{WIN_X64_ZIP}.svg?label=Windows%2064-Bit%20x86%20%28zip%29&logo=7zip&logoColor=0078D4)](https://github.com/manga-download/haruneko/releases/download/{TAG}/{WIN_X64_ZIP})  
 
-### MacOS
-
-[![](https://img.shields.io/github/downloads/manga-download/haruneko/{TAG}/{MACOS_ARM64_DMG}.svg?label=macOS%2064-Bit%20ARM%20(dmg)&logo=apple&logoColor=A2AAAD)](https://github.com/manga-download/haruneko/releases/download/{TAG}/{MACOS_ARM64_DMG})  
-[![](https://img.shields.io/github/downloads/manga-download/haruneko/{TAG}/{MACOS_X64_DMG}.svg?label=macOS%2064-Bit%20Intel%20(dmg)&logo=apple&logoColor=A2AAAD)](https://github.com/manga-download/haruneko/releases/download/{TAG}/{MACOS_X64_DMG})
-
 ### Linux
 
 [![](https://snapcraft.io/en/dark/install.svg)](https://snapcraft.io/hakuneko-electron)

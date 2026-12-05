@@ -28,7 +28,11 @@ Ce fichier ne contient que des règles invariantes. L'état du projet (version, 
 - Pour tout correctif fonctionnel : incrémente la version dans les trois manifests (`package.json`, `web/package.json`, `app/electron/package.json`) et ajoute une entrée au `CHANGELOG.md`.
 - Ne touche pas au lockfile racine : il garde la version upstream.
 - Nom de release : « ChainsmokerNeko <version> », sans `v`, en français et en anglais.
-- Artefacts d'une release : 10 fichiers (3 zips, 3 installeurs NSIS, 1 AppImage, 1 `.deb`, 2 DMG).
+- Artefacts d'une release : 8 fichiers (3 zips, 3 installeurs NSIS, 1 AppImage, 1 `.deb`). Les
+  DMG macOS ne sont plus construits : le job `bundles-macos` a été retiré de
+  `.github/workflows/push-ci.yml` (`release` n'attend plus que Windows et Linux). Ne pas
+  réintroduire la promesse de DMG dans la documentation sans rétablir ce job ;
+  `app/electron/scripts/deploy-app.mjs` reste inchangé.
 - Aucune donnée utilisateur (`userdata`) dans les bundles distribués.
 
 ## 5. i18n
