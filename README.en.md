@@ -20,16 +20,16 @@ app updates itself from the releases.
 
 | Platform | Packages | Status |
 |---|---|---|
-| Windows 10/11 x64 · ia32 · arm64 | portable `.zip` or `setup.exe` (NSIS) | validated |
+| Windows 10/11 x64 · ia32 · arm64 | portable `.zip` or `setup.exe` (NSIS) | portable x64 zip validated; others untested |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | untested |
 
-Every release ships eight artifacts. Only the Windows packages are validated in real use:
-the Linux builds are produced by CI but have not been exercised — their file names carry
-`.untested` so this stays visible.
+Since 3.0.49, every release ships eight artifacts. Only the portable Windows x64 zip has
+been validated in real use: the `setup.exe`, the other Windows builds and Linux are
+produced by CI but have not been exercised — their file names carry `.untested` where
+applicable.
 
-macOS is no longer distributed: the x64 and arm64 DMGs are no longer built, the
-`bundles-macos` job has been removed from the release workflow. Releases older than that
-removal still carry them, untested.
+macOS is no longer distributed: the x64 and arm64 DMGs are no longer built. Releases older
+than that removal still carry them, untested.
 
 ## 📸 Screenshots
 
@@ -46,15 +46,18 @@ removal still carry them, untested.
   is actually rendered, reload poller for "managed" challenges, `cf_clearance` persisted
   across restarts, cookie import from Chrome/Edge (v10/v20 decryption + DPAPI), and a
   "Clear Cloudflare cache" button in the settings.
-- **Connectors kept alive after upstream drops them**: CrunchyScan, YaoiScanFR and
-  HentaiScantrad.
-- **MangaDrama**: in-app account login, coin price shown on locked chapters, purchased
-  chapters unlocked.
-- **MangaFire / Comix**: working catalogue and reader, DRM-free.
+- **One site window everywhere**: play, title, chapters, bookmarks, pasted links and globe
+  buttons open or reuse the site window. A page whose challenge was just validated is no
+  longer reloaded, and a single dialog guides the validation.
+- **Live bookmarks and fluid lists**: the unread badge follows chapter updates, and long
+  lists render only the visible rows at their measured height.
+- **Connectors kept alive after upstream drops them**: CrunchyScan, YaoiScanFR,
+  HentaiScantrad, MangaDrama (account, coin price, purchased chapters) and
+  MangaFire / Comix.
 - **Downloads**: PDF / CBZ / omnibus exports, download timeouts (15 s stall, task
   watchdog), progress shown as soon as a task starts.
 - **Bilingual releases**: `CHANGELOG.md` / `CHANGELOG.en.md`, versions kept aligned
-  across the three manifests and enforced by CI.
+  across the four manifests (including the generated Electron manifest) and enforced by CI.
 
 ## 🔧 Development
 
@@ -72,13 +75,14 @@ Other useful commands:
 ```bash
 npm run check        # manifest versions + typecheck/lint for every workspace
 npm test             # unit suites (web, Electron, NW)
+npm run test:e2e     # end-to-end flows
 npm run bundle:x64   # local Windows x64 bundle
 ```
 
 ## 📚 Documentation
 
 - [CHANGELOG.en.md](CHANGELOG.en.md) · [CHANGELOG.md](CHANGELOG.md) — release notes
-  (every published version must be documented there; CI checks it).
+  (every published version must be documented in both logs).
 - [SYNC.md](SYNC.md) — branch policy and upstream merge procedure.
 - [ROADMAP.md](ROADMAP.md) — scope and vision.
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md).

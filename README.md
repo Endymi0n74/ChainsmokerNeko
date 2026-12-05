@@ -20,16 +20,16 @@ et l'application installée se met à jour elle-même depuis les releases.
 
 | Plateforme | Paquets | État |
 |---|---|---|
-| Windows 10/11 x64 · ia32 · arm64 | `.zip` portable ou `setup.exe` (NSIS) | validé |
+| Windows 10/11 x64 · ia32 · arm64 | `.zip` portable ou `setup.exe` (NSIS) | zip portable x64 validé ; autres non testés |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | non testé |
 
-Chaque release embarque huit artefacts. Seuls les paquets Windows sont validés en
-usage réel : les builds Linux sont produits par la CI mais n'ont pas été exercés —
-leur nom de fichier porte `.untested` pour que ce soit visible.
+Depuis la 3.0.49, chaque release embarque huit artefacts. Seul le zip portable Windows x64
+a été validé en usage réel : le `setup.exe`, les autres builds Windows et Linux sont
+produits par la CI mais n'ont pas été exercés — leur nom de fichier porte `.untested`
+quand c'est le cas.
 
-macOS n'est plus distribué : les DMG x64 et arm64 ne sont plus construits, le job
-`bundles-macos` a été retiré du workflow de publication. Les releases antérieures à
-ce retrait les contiennent encore, sans être testées.
+macOS n'est plus distribué : les DMG x64 et arm64 ne sont plus construits. Les releases
+antérieures à ce retrait les contiennent encore, sans être testées.
 
 ## 📸 Aperçu
 
@@ -46,15 +46,19 @@ ce retrait les contiennent encore, sans être testées.
   widget de défi est réellement rendu, poller de rechargement des défis « managés »,
   persistance du `cf_clearance` entre les redémarrages, import du cookie depuis
   Chrome/Edge (déchiffrement v10/v20 + DPAPI), bouton « Clear Cloudflare cache ».
-- **Connecteurs maintenus alors que l'amont les lâche** : CrunchyScan, YaoiScanFR
-  et HentaiScantrad.
-- **MangaDrama** : connexion au compte dans l'application, prix en coins affiché
-  sur les chapitres verrouillés, chapitres achetés déverrouillés.
-- **MangaFire / Comix** : catalogue et lecture fonctionnels, sans DRM.
+- **Navigation de site unifiée** : play, titre, chapitres, favoris, liens collés et
+  boutons globe ouvrent ou réutilisent la fenêtre du site. Une page où le défi vient
+  d'être validé n'est plus rechargée ; une seule modale guide la validation.
+- **Favoris réactifs et listes fluides** : le badge « non lus » suit les mises à jour
+  des chapitres, et les longues listes ne rendent que les lignes visibles, à leur
+  hauteur réelle.
+- **Connecteurs maintenus alors que l'amont les lâche** : CrunchyScan, YaoiScanFR,
+  HentaiScantrad, MangaDrama (compte, prix en coins, chapitres achetés) et
+  MangaFire / Comix.
 - **Téléchargements** : exports PDF / CBZ / omnibus, timeouts de téléchargement
   (stall 15 s, watchdog de tâche), progression affichée dès le démarrage d'une tâche.
 - **Releases bilingues** : `CHANGELOG.md` / `CHANGELOG.en.md`, versions alignées
-  dans les trois manifests et vérifiées par la CI.
+  dans les quatre manifests (dont le manifeste Electron généré) et vérifiées par la CI.
 
 ## 🔧 Développement
 
@@ -72,13 +76,14 @@ Autres commandes utiles :
 ```bash
 npm run check        # versions des manifests + typecheck/lint de chaque workspace
 npm test             # suites unitaires (web, Electron, NW)
+npm run test:e2e     # parcours de bout en bout
 npm run bundle:x64   # bundle Windows x64 local
 ```
 
 ## 📚 Documentation
 
 - [CHANGELOG.md](CHANGELOG.md) · [CHANGELOG.en.md](CHANGELOG.en.md) — notes de version
-  (toute version publiée doit y être documentée, la CI le vérifie).
+  (toute version publiée doit y être documentée dans les deux journaux).
 - [SYNC.md](SYNC.md) — politique de branches et procédure de fusion amont.
 - [ROADMAP.md](ROADMAP.md) — périmètre et vision.
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md).
