@@ -87,6 +87,17 @@ npm run test:websites -- MangaDex
 ```
 -->
 
+## Bundles
+
+Packaging is driven by `app/electron/scripts/deploy-app.mjs`, which builds the bundles of the
+host it runs on:
+
+- Windows: portable `.zip` and NSIS `setup.exe` (ia32, x64, arm64)
+- Linux: `.AppImage` and `.deb` (amd64)
+
+The release workflow (`.github/workflows/push-ci.yml`) builds these two families only;
+`release` publishes exactly what the `bundles-windows` and `bundles-linux` jobs upload.
+
 ## Launch
 
 Run the application based on the current source code locally.
