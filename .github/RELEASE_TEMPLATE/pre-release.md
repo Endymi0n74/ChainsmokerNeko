@@ -11,9 +11,8 @@
 
 ### Linux
 
-[![](https://snapcraft.io/en/dark/install.svg)](https://snapcraft.io/hakuneko-electron)
-
-[![](https://img.shields.io/github/downloads/manga-download/haruneko/{TAG}/{LINUX_X64_SNAP}.svg?label=linux%2064-Bit%20x86%20(snap)&logo=snapcraft&logoColor=E95420)](https://github.com/manga-download/haruneko/releases/download/{TAG}/{LINUX_X64_SNAP})
+[![](https://img.shields.io/github/downloads/manga-download/haruneko/{TAG}/{LINUX_X64_APPIMAGE}.svg?label=linux%2064-Bit%20x86%20(AppImage)&logo=linux&logoColor=E95420)](https://github.com/manga-download/haruneko/releases/download/{TAG}/{LINUX_X64_APPIMAGE})  
+[![](https://img.shields.io/github/downloads/manga-download/haruneko/{TAG}/{LINUX_X64_DEB}.svg?label=linux%2064-Bit%20x86%20(deb)&logo=debian&logoColor=E95420)](https://github.com/manga-download/haruneko/releases/download/{TAG}/{LINUX_X64_DEB})
 
 ## Appendix
 

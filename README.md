@@ -9,7 +9,7 @@ Fork autonome de [HaruNeko](https://github.com/manga-download/haruneko) (ex-Haku
 application desktop de téléchargement de mangas, d'animes et de romans.
 
 La ligne produit **`3.0.x`** vit sur la branche `chainsmoker` ; `master` reste un miroir
-pristine de l'amont. Les paquets des trois OS sont construits par la CI à chaque tag,
+pristine de l'amont. Les paquets Windows et Linux sont construits par la CI à chaque tag,
 et l'application installée se met à jour elle-même depuis les releases.
 
 🇫🇷 Français · 🇬🇧 [English](README.en.md)

@@ -9,8 +9,8 @@ An autonomous fork of [HaruNeko](https://github.com/manga-download/haruneko) (fo
 HakuNeko): a desktop downloader for manga, anime and novels.
 
 The **`3.0.x`** product line lives on the `chainsmoker` branch; `master` stays a pristine
-mirror of upstream. CI builds the three-OS bundles on every tag, and an installed app
-updates itself from the releases.
+mirror of upstream. CI builds the Windows and Linux bundles on every tag, and an installed
+app updates itself from the releases.
 
 🇫🇷 [Français](README.md) · 🇬🇧 English
 

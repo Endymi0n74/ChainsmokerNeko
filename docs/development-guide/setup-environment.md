@@ -89,8 +89,8 @@ npm run test:websites -- MangaDex
 
 ## Bundles
 
-`npm run bundle --workspace app/electron` packages the current build for the host it runs on
-(`app/electron/scripts/deploy-app.mjs`):
+`npm run bundle --workspace app/electron` packages the current build
+(`app/electron/scripts/deploy-app.mjs`). The bundles a release publishes are:
 
 - Windows: portable `.zip` and NSIS `setup.exe` (ia32, x64, arm64)
 - Linux: `.AppImage` and `.deb` (amd64), plus a `.snap` attempt which is skipped when
