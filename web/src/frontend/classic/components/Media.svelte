@@ -12,8 +12,8 @@
     import { Store as UI } from '../stores/Stores.svelte';
     import { coinflip } from '../lib/transitions';
     import { ExtractUnicodeFlagFromTags } from '../lib/flags';
-    import JapscanChallengeNotice from './JapscanChallengeNotice.svelte';
-    import { OpenChallengeWindow, type ChallengeNotice } from '../lib/japscan';
+    import WebsiteWindowNotice from './WebsiteWindowNotice.svelte';
+    import { OpenWebsiteWindow, type WebsiteWindowRequest } from '../lib/websiteWindow';
 
     import type {
         MediaContainer,
@@ -35,13 +35,13 @@
     // Bookmarks
     let isBookmarked=$state(false);
     /** Bookmark held back by the info dialog, waiting for the user to acknowledge it. */
-    let challengeNotice = $state<ChallengeNotice>();
+    let websiteWindow = $state<WebsiteWindowRequest>();
 
     function asksForWebsiteWindow(entry: MediaContainer2 | Bookmark): boolean {
         if (!(entry instanceof Bookmark)) return false;
-        const notice = OpenChallengeWindow(entry);
-        if (!notice) return false;
-        challengeNotice = notice;
+        const request = OpenWebsiteWindow(entry);
+        if (!request) return false;
+        websiteWindow = request;
         return true;
     }
     let isMediaOrphanedBookmark = $state(true);
@@ -196,13 +196,13 @@
     {/if}
 </div>
 
-<JapscanChallengeNotice
-    notice={challengeNotice}
-    onopen={(bookmark) => {
-        challengeNotice = undefined;
+<WebsiteWindowNotice
+    request={websiteWindow}
+    onvalidated={(bookmark) => {
+        websiteWindow = undefined;
         UI.selectedMedia = bookmark;
     }}
-    ondismiss={() => (challengeNotice = undefined)}
+    ondismiss={() => (websiteWindow = undefined)}
 />
 
 <style>

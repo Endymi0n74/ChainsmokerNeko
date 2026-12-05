@@ -8,8 +8,8 @@
 
     import type { Bookmark } from '../../../engine/providers/Bookmark';
 
-    import JapscanChallengeNotice from './JapscanChallengeNotice.svelte';
-    import { OpenChallengeWindow, type ChallengeNotice } from '../lib/japscan';
+    import WebsiteWindowNotice from './WebsiteWindowNotice.svelte';
+    import { OpenWebsiteWindow, type WebsiteWindowRequest } from '../lib/websiteWindow';
 
     import MediaIcon from '../../../img/media.webp';
 
@@ -53,7 +53,7 @@
     HakuNeko.ItemflagManager.ContainerFlagsEventChannel.Subscribe(() => refreshSuggestions());
 
     /** Bookmark held back by the info dialog, waiting for the user to acknowledge it. */
-    let challengeNotice = $state<ChallengeNotice>();
+    let websiteWindow = $state<WebsiteWindowRequest>();
 
     async function openBookmark(bookmark: Bookmark) {
         let unFlaggedContent = await bookmark.GetUnflaggedContent();
@@ -65,9 +65,9 @@
     }
 
     async function selectBookmark(bookmark: Bookmark) {
-        const notice = OpenChallengeWindow(bookmark);
-        if (notice) {
-            challengeNotice = notice;
+        const request = OpenWebsiteWindow(bookmark);
+        if (request) {
+            websiteWindow = request;
             return;
         }
         await openBookmark(bookmark);
@@ -126,13 +126,13 @@
     </Tile>
 {/if}
 
-<JapscanChallengeNotice
-    notice={challengeNotice}
-    onopen={(bookmark) => {
-        challengeNotice = undefined;
+<WebsiteWindowNotice
+    request={websiteWindow}
+    onvalidated={(bookmark) => {
+        websiteWindow = undefined;
         void openBookmark(bookmark);
     }}
-    ondismiss={() => (challengeNotice = undefined)}
+    ondismiss={() => (websiteWindow = undefined)}
 />
 
 <style>
