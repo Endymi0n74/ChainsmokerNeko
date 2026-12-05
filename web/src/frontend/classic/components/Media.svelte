@@ -37,14 +37,20 @@
     /** Bookmark held back by the info dialog, waiting for the user to acknowledge it. */
     let websiteWindow = $state<WebsiteWindowRequest>();
 
-    function asksForWebsiteWindow(entry: MediaContainer2 | Bookmark): boolean {
-        if (!(entry instanceof Bookmark)) return false;
-        const request = OpenWebsiteWindow(entry);
-        if (!request) return false;
-        websiteWindow = request;
-        return true;
-    }
     let isMediaOrphanedBookmark = $state(true);
+
+    /** Opens the entry in the item list, through the site window first when the site requires one. */
+    function openMedia() {
+        if (isMediaOrphanedBookmark) return;
+        if (media instanceof Bookmark) {
+            const request = OpenWebsiteWindow(media);
+            if (request) {
+                websiteWindow = request;
+                return;
+            }
+        }
+        UI.selectedMedia = media;
+    }
     $effect(() => {
         if(!media) return;
         findMediaUnFlaggedContent(media);
@@ -102,7 +108,7 @@
 <div bind:this={mediadiv} class="media" {style} class:selected>
     <ContextMenu target={[mediadiv]} bind:open={menuOpen} on:open={menuOpens}>
         <ContextMenuOption indented labelText="Browse Chapters" shortcutText="⌘B" 
-            onclick={() => {UI.selectedMedia = media;}}
+            onclick={openMedia}
         />
         <ContextMenuOption
             indented
@@ -170,9 +176,7 @@
         class="title"
         onclick={(e: MouseEvent) => {
             e.preventDefault();
-            if (isMediaOrphanedBookmark) return;
-            if (asksForWebsiteWindow(media)) return;
-            UI.selectedMedia = media;
+            openMedia();
         }}
     >
         {#if ExtractUnicodeFlagFromTags(media.Tags.Value)}
@@ -189,8 +193,7 @@
             tooltipPosition="left"
             onclick={(e:MouseEvent) => {
                 e.preventDefault();
-                if (asksForWebsiteWindow(media)) return;
-                UI.selectedMedia = media;
+                openMedia();
             }}
         />
     {/if}
