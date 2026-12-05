@@ -74,7 +74,7 @@ export class TestFixture extends FrontendFixture {
     }
 
     async #GetMangaElement(title: string, timeout = 5000) {
-        const selector = '#MediaList div.media > div.media';
+        const selector = '#MediaList > div.media';
         const selectorBookmarkText = 'a.title';
         const page = await super.GetPage();
         await page.waitForSelector(selector, { timeout });
@@ -130,12 +130,19 @@ export class TestFixture extends FrontendFixture {
         const selectorMediaItemLabels = '#ItemList div.listitem';
         const page = await super.GetPage();
         await page.waitForSelector(selectorMediaItemLabels, { timeout });
-        for (const element of await page.$$(selectorMediaItemLabels)) {
-            if (await element.$('a.title').then(handle => handle.evaluate(anchor => anchor.innerText)) === title) {
+        const elements = await page.$$(selectorMediaItemLabels);
+        const availableTitles: string[] = [];
+        for (const element of elements) {
+            // The anchor also contains the language flag, only the nested title span holds the chapter title.
+            const label = await element.$('a.title > span[title]');
+            const chapterTitle = label ? await label.evaluate(span => span.textContent) : undefined;
+            availableTitles.push(chapterTitle ?? '<missing title>');
+            if (chapterTitle === title) {
                 return element.$(selector).then(element => element.click());
             }
         }
-        throw new Error(`Failed to find element(s) matching '${selectorMediaItemLabels}' with text '${title}'`);
+        const available = availableTitles.map(availableTitle => `'${availableTitle}'`).join(', ');
+        throw new Error(`Failed to find element(s) matching '${selectorMediaItemLabels}' with text '${title}', available: ${available}`);
     }
 
     /**
@@ -158,15 +165,17 @@ export class TestFixture extends FrontendFixture {
     public async GetPreviewImageLinks(count: number, timeout = 5000) {
         const selector = '#ImageViewer img.imgpreview';
         const page = await super.GetPage();
-        await page.waitForSelector(selector, { timeout });
-        return new Promise<string[]>((resolve, reject) => {
-            setTimeout(() => reject(new TimeoutError(`Failed to find ${count} element(s) matching '${selector}'`)), timeout);
-            setInterval(async () => {
-                const elements = await page.$$(selector);
-                if (elements.length === count) {
-                    resolve(Promise.all(elements.map(element => element.evaluate(img => img.src))));
-                }
-            }, 250);
-        });
+        const deadline = Date.now() + timeout;
+        let found = 0;
+        do {
+            const elements = await page.$$(selector);
+            found = elements.length;
+            if (found === count) {
+                return Promise.all(elements.map(element => element.evaluate(img => (img as HTMLImageElement).src)));
+            }
+            await this.Delay(250);
+        } while (Date.now() < deadline);
+        const previews = (await page.$$('#ImageViewer .imgpreview')).length;
+        throw new TimeoutError(`Failed to find ${count} element(s) matching '${selector}' within ${timeout} ms, found ${found} loaded image(s) and ${previews} preview element(s)`);
     }
 }

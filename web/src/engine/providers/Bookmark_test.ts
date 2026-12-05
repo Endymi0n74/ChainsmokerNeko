@@ -54,6 +54,41 @@ describe('Bookmark', () => {
         });
     });
 
+    describe('ChaptersChanged', () => {
+
+        it('Should notify after the origin has been updated', async () => {
+            const fixture = new TestFixture();
+            const testee = fixture.CreateSparseTestee();
+            const origin = {
+                Update: vi.fn().mockResolvedValue(undefined),
+            } as unknown as MediaContainer<MediaChild>;
+            fixture.MockParent.CreateEntry.mockReturnValue(origin);
+            const listener = vi.fn();
+            testee.ChaptersChanged.Subscribe(listener);
+
+            await testee.Update();
+
+            expect(origin.Update).toHaveBeenCalledTimes(1);
+            expect(listener).toHaveBeenCalledTimes(1);
+        });
+
+        it('Should not notify when the origin update fails', async () => {
+            const fixture = new TestFixture();
+            const testee = fixture.CreateSparseTestee();
+            const expected = new Error('😈');
+            const origin = {
+                Update: vi.fn().mockRejectedValue(expected),
+            } as unknown as MediaContainer<MediaChild>;
+            fixture.MockParent.CreateEntry.mockReturnValue(origin);
+            const listener = vi.fn();
+            testee.ChaptersChanged.Subscribe(listener);
+
+            await expect(testee.Update()).rejects.toBe(expected);
+
+            expect(listener).not.toHaveBeenCalled();
+        });
+    });
+
     describe('Entries', () => {
 
         it('Should find existing origin in parent and pass-through entries from origin', async () => {

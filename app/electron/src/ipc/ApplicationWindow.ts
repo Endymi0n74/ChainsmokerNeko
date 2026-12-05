@@ -18,6 +18,40 @@ export class ApplicationWindow extends BrowserWindow {
         ipc.Listen(Channels.App.OpenSplash, this.OpenSplash.bind(this) as Callback);
         ipc.Listen(Channels.App.CloseSplash, this.CloseSplash.bind(this) as Callback);
         ipc.Listen<string>(Channels.App.GetVersion, async () => app.getVersion());
+        ipc.Listen<boolean>(Channels.App.FocusWebsiteWindow, this.FocusWebsiteWindow.bind(this) as Callback<boolean>);
+    }
+
+    /**
+     * Brings a visible window of the given website to the front. A cross-origin window cannot
+     * reliably focus itself from the renderer, so reuse asks the main process; matching on the
+     * origin also covers a challenge window opened outside the frontend registry.
+     */
+    private async FocusWebsiteWindow(url: string): Promise<boolean> {
+        let target: URL;
+        try {
+            target = new URL(url);
+        } catch {
+            return false;
+        }
+        const candidates = BrowserWindow.getAllWindows()
+            // A minimized window may report itself invisible on some platforms; it can still be restored.
+            .filter(candidate => candidate !== this && !candidate.isDestroyed() && (candidate.isVisible() || candidate.isMinimized()))
+            .map(candidate => {
+                try {
+                    return { window: candidate, url: new URL(candidate.webContents.getURL()) };
+                } catch {
+                    return undefined;
+                }
+            })
+            .filter((entry): entry is { window: BrowserWindow; url: URL } => !!entry);
+        // Prefer the exact page; the origin is the fallback when the site redirected the window.
+        const window = (candidates.find(entry => entry.url.href === target.href)
+            ?? candidates.find(entry => entry.url.origin === target.origin))?.window;
+        if (!window) return false;
+        if (window.isMinimized()) window.restore();
+        window.show();
+        window.focus();
+        return true;
     }
 
     private async Restore() {

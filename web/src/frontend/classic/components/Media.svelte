@@ -13,7 +13,7 @@
     import { coinflip } from '../lib/transitions';
     import { ExtractUnicodeFlagFromTags } from '../lib/flags';
     import WebsiteWindowNotice from './WebsiteWindowNotice.svelte';
-    import { OpenWebsiteWindow, type WebsiteWindowRequest } from '../lib/websiteWindow';
+    import { OpenWebsiteWindow, OpenWebsiteWindowForPlugin, type WebsiteWindowRequest } from '../lib/websiteWindow';
 
     import type {
         MediaContainer,
@@ -40,10 +40,10 @@
     let isMediaOrphanedBookmark = $state(true);
 
     /** Opens the entry in the item list, through the site window first when the site requires one. */
-    function openMedia() {
+    async function openMedia() {
         if (isMediaOrphanedBookmark) return;
         if (media instanceof Bookmark) {
-            const request = OpenWebsiteWindow(media);
+            const request = await OpenWebsiteWindow(media);
             if (request) {
                 websiteWindow = request;
                 return;
@@ -66,19 +66,45 @@
     //Unviewed content
     let unFlaggedItems: MediaContainer<MediaChild>[] = $state([]);
     let delayedContentCheck;
+    let unFlaggedContentRequest = 0;
 
-    async function findMediaUnFlaggedContent(updatedmedia:MediaContainer<MediaChild>) {
-        if (!updatedmedia.IsSameAs(media)) return;
-
-        unFlaggedItems = [];
-        const delay = !UI.selectedMedia || UI.selectedMedia?.IsSameAs(HakuNeko.BookmarkPlugin) ? 0 : 800;
-        delayedContentCheck = setTimeout(
-        async () => {
-            unFlaggedItems = (await HakuNeko.ItemflagManager.GetUnFlaggedItems(
+    /** Recomputes the unread chapters from the current entries, ignoring superseded results. */
+    async function refreshMediaUnFlaggedContent() {
+        const request = ++unFlaggedContentRequest;
+        try {
+            const items = (await HakuNeko.ItemflagManager.GetUnFlaggedItems(
                 media as MediaContainer2,
             )) as MediaContainer<MediaChild>[];
-        },delay);
+            if (request === unFlaggedContentRequest) {
+                unFlaggedItems = items;
+            }
+        } catch { /* keep the current indicator when the flags cannot be read */ }
     }
+
+    /** Coalesces the flag and chapter-list notifications into one recomputation. */
+    function scheduleMediaUnFlaggedContentRefresh() {
+        clearTimeout(delayedContentCheck);
+        delayedContentCheck = setTimeout(refreshMediaUnFlaggedContent, 0);
+    }
+
+    function findMediaUnFlaggedContent(updatedmedia:MediaContainer<MediaChild>) {
+        if (!updatedmedia.IsSameAs(media)) return;
+        scheduleMediaUnFlaggedContentRefresh();
+    }
+
+    $effect(() => {
+        const target = media;
+        if (!target) return;
+        if (target instanceof Bookmark) {
+            // Bookmark.Entries delegates to an origin which can be replaced (catalog load);
+            // the bookmark's own signal survives that and fires after every chapter refresh.
+            target.ChaptersChanged.Subscribe(scheduleMediaUnFlaggedContentRefresh);
+            return () => target.ChaptersChanged.Unsubscribe(scheduleMediaUnFlaggedContentRefresh);
+        }
+        const entries = target.Entries;
+        entries.Subscribe(scheduleMediaUnFlaggedContentRefresh);
+        return () => entries.Unsubscribe(scheduleMediaUnFlaggedContentRefresh);
+    });
 
     onMount(() => {
         HakuNeko.ItemflagManager.ContainerFlagsEventChannel.Subscribe(findMediaUnFlaggedContent);
@@ -86,6 +112,7 @@
 
     onDestroy(() => {
         clearTimeout(delayedContentCheck);
+        unFlaggedContentRequest++;
         HakuNeko.ItemflagManager.ContainerFlagsEventChannel.Unsubscribe(findMediaUnFlaggedContent);
         document.removeEventListener('contextmenu', outsideClickListener);
     });
@@ -161,7 +188,7 @@
     {#if !isMediaOrphanedBookmark}
         <button
             class="website"
-            onclick={() => window.open(media.Parent.URI.href, '_blank')}
+            onclick={() => OpenWebsiteWindowForPlugin(media.Parent)}
             title="Open {media.Parent.URI.href}"
             aria-label="Open {media.Parent.URI.href}"
         >

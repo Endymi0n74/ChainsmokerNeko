@@ -24,18 +24,28 @@
         on:close={ondismiss}
     >
         <p class="website-text">
-            Une fenêtre vient de s'ouvrir sur <strong>{request.url}</strong>.
+            {#if request.reused}
+                La fenêtre de {request.name} est déjà ouverte : elle a été réutilisée sans
+                recharger la page.
+            {:else if request.opened}
+                Une fenêtre vient de s'ouvrir sur <strong>{request.url}</strong>.
+            {:else}
+                Le navigateur a bloqué l'ouverture de la fenêtre de {request.name}. Autorisez les
+                fenêtres pop-up pour ChainsmokerNeko, puis recliquez.
+            {/if}
         </p>
-        <p class="website-text">
-            Validez-y le défi du site, attendez que son contenu s'affiche, puis cliquez sur
-            « J'ai validé le défi » : la session de l'application est alors débloquée pour
-            {request.name}, et le manga s'ouvre normalement.
-        </p>
-        <p class="website-text">
-            Si aucune fenêtre ne s'est ouverte : <strong>Plugins</strong> →
-            <strong>{request.name}</strong> → le bouton en forme de globe, puis validez le défi de
-            la même façon.
-        </p>
+        {#if request.opened}
+            <p class="website-text">
+                Validez-y le défi du site s'il est encore affiché, attendez que son contenu
+                s'affiche, puis cliquez sur « J'ai validé le défi » : la session de l'application
+                est alors débloquée pour {request.name}, et le manga s'ouvre normalement.
+            </p>
+            <p class="website-text">
+                Si aucune fenêtre ne s'est ouverte : <strong>Plugins</strong> →
+                <strong>{request.name}</strong> → le bouton en forme de globe, puis validez le défi
+                de la même façon.
+            </p>
+        {/if}
         <div class="website-actions">
             <Button kind="primary" on:click={onvalidated}>
                 J'ai validé le défi

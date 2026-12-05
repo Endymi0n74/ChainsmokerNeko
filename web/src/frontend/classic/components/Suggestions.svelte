@@ -67,7 +67,7 @@
     }
 
     async function selectBookmark(bookmark: Bookmark) {
-        const request = OpenWebsiteWindow(bookmark);
+        const request = await OpenWebsiteWindow(bookmark);
         if (request) {
             pendingBookmark = bookmark;
             websiteWindow = request;

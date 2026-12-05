@@ -78,15 +78,32 @@ export class BookmarkPlugin extends MediaContainer<Bookmark> {
 
     private async Load() {
         const bookmarks = await this.storage.LoadPersistent<BookmarkSerialized[]>(Store.Bookmarks);
-        this.entries.Value = bookmarks.map(bookmark => this.Deserialize(bookmark));
+        const existing = new Map(this.entries.Value.map(bookmark => [ bookmark.StorageKey, bookmark ]));
+        this.entries.Value = bookmarks.map(serialized => {
+            const key = Bookmark.StorageKeyFor(ResolveWebsiteIdentifier(serialized.Media.ProviderID), serialized.Media.EntryID);
+            const current = existing.get(key);
+            // Keep the live instance (and the chapters already loaded into its origin) when the
+            // persisted bookmark did not change, instead of rebuilding an empty stand-in.
+            if (current
+                && current.Title === serialized.Title
+                && current.Created.getTime() === serialized.Created
+                && current.Updated.Value.getTime() === serialized.Updated) {
+                return current;
+            }
+            return this.Deserialize(serialized);
+        });
     }
 
+    /**
+     * Refreshes the chapters of all bookmarks. Flags are not preloaded here: unread
+     * counts are loaded lazily by `ItemflagManager.GetUnFlaggedItems` and views showing
+     * them recompute when the refreshed chapter list is signalled.
+     */
     public async RefreshAllFlags(skipWindowSites = false) {
         for (const media of super.Entries.Value) {
             if (skipWindowSites && this.RequiresVisibleWindow(media)) continue;
             try {
                 await media.Update();
-                HakuNeko.ItemflagManager.LoadContainerFlags(media);
             } catch {
                 // Skip bookmarks whose site is unreachable (e.g. CrunchyScan
                 // without cf_clearance). Prevents one failing site from
@@ -101,16 +118,11 @@ export class BookmarkPlugin extends MediaContainer<Bookmark> {
     }
 
     /**
-     * Lazy replacement for the old boot-time flag preload: refreshes the flags of
-     * all bookmarks only when the Suggestions view is opened AND the configured
-     * period (check-new-content-period, default 1440 min) has elapsed. Fetching a
-     * bookmark's chapters opens a real browser window for Cloudflare-protected
-     * sites (e.g. CrunchyScan), so this must not run on every app launch.
-     */
-    /**
-     * Refreshes the new-content flags of all bookmarks when the configured period
-     * has elapsed, or immediately when `force` is set (manual trigger from the
-     * Suggestions view).
+     * Refreshes bookmark chapters when the configured period (check-new-content-period,
+     * default 1440 min) has elapsed, or immediately when `force` is set (manual trigger
+     * from Suggestions). Fetching chapters opens a real browser window for
+     * Cloudflare-protected sites (e.g. CrunchyScan), so this must not run on every app
+     * launch. Unread counts are derived by the caller after this refresh.
      */
     public async RefreshFlagsIfDue(force = false): Promise<void> {
         const settings = HakuNeko.SettingsManager.OpenScope();
@@ -244,13 +256,6 @@ export class BookmarkPlugin extends MediaContainer<Bookmark> {
     public IsBookmarked(entry: MediaContainer<MediaChild>): boolean {
         return !!this.Find(entry);
     }
-
-    /*
-    public override async Initialize(): Promise<void> {
-        await super.Initialize();
-        await this.Load();
-    }
-    */
 
     protected async PerformUpdate(): Promise<Bookmark[]> {
         throw new NotImplementedError();

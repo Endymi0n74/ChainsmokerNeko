@@ -207,7 +207,7 @@
             // A site which only works through its window gets that window first: resolving the
             // link straight away hands it to the engine, which meets the site's challenge in its
             // own window and falls back on it. Same window and dialog as clicking a bookmark.
-            const request = OpenWebsiteWindowForURL(link);
+            const request = await OpenWebsiteWindowForURL(link);
             if (request) {
                 pendingPasteLink = link;
                 websiteWindow = request;
@@ -274,13 +274,29 @@
     let medialistrefHeight = $state(0);
 
     // Virtual scroll
-    const VIRTUAL_ITEM_HEIGHT = 25.6;
+    // `.media` is 1.6em tall: 22.4px with Carbon's 0.875rem body font, not the
+    // 25.6px a 1rem root would give. Measure a rendered row instead of trusting
+    // an assumed font size, so spacers, the rendered slice and the scrollbar all
+    // follow the real row height; the list content is re-measured when it is
+    // replaced (filter or plugin change).
+    const VIRTUAL_ITEM_HEIGHT_FALLBACK = 22.4;
     const VIRTUAL_BUFFER = 15;
     const VIRTUAL_THRESHOLD = 100;
+    let virtualItemHeight = $state(VIRTUAL_ITEM_HEIGHT_FALLBACK);
     let scrollTop = $state(0);
     function onMediaListScroll() {
         scrollTop = medialistref?.scrollTop ?? 0;
     }
+
+    $effect(() => {
+        // Track the filtered list itself: a filter can replace the rows without changing their count.
+        const filtered = filteredmedias;
+        if (filtered.length <= VIRTUAL_THRESHOLD) return;
+        const row = medialistref?.querySelector<HTMLElement>(':scope > .media');
+        if (!row) return;
+        const height = row.getBoundingClientRect().height;
+        if (height > 0) virtualItemHeight = height;
+    });
 
 </script>
 
@@ -380,20 +396,16 @@
             </div>
         {/await}
         {#if filteredmedias.length > VIRTUAL_THRESHOLD && !currentPlugin?.IsSameAs(HakuNeko.BookmarkPlugin)}
-            {@const start = Math.max(0, Math.floor(scrollTop / VIRTUAL_ITEM_HEIGHT) - VIRTUAL_BUFFER)}
-            {@const end = Math.min(filteredmedias.length, Math.ceil((scrollTop + medialistrefHeight) / VIRTUAL_ITEM_HEIGHT) + VIRTUAL_BUFFER)}
-            <div style="height:{start * VIRTUAL_ITEM_HEIGHT}px" aria-hidden="true"></div>
+            {@const start = Math.max(0, Math.floor(scrollTop / virtualItemHeight) - VIRTUAL_BUFFER)}
+            {@const end = Math.min(filteredmedias.length, Math.ceil((scrollTop + medialistrefHeight) / virtualItemHeight) + VIRTUAL_BUFFER)}
+            <div style="height:{start * virtualItemHeight}px" aria-hidden="true"></div>
             {#each filteredmedias.slice(start, end) as MediaContainer2[] as item (item)}
-                <div class="media">
-                    <Media media={item} />
-                </div>
+                <Media media={item} />
             {/each}
-            <div style="height:{Math.max(0, (filteredmedias.length - end) * VIRTUAL_ITEM_HEIGHT)}px" aria-hidden="true"></div>
+            <div style="height:{Math.max(0, (filteredmedias.length - end) * virtualItemHeight)}px" aria-hidden="true"></div>
         {:else}
             {#each (filteredmedias as MediaContainer2[]) as item (item)}
-                <div class="media">
-                    <Media media={item} />
-                </div>
+                <Media media={item} />
             {/each}
         {/if}
     </div>

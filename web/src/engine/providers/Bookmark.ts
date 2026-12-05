@@ -48,6 +48,16 @@ export class Bookmark extends MediaContainer<MediaChild> {
         return this.updated;
     }
 
+    private readonly chaptersChanged = new Observable<Bookmark, this>(this, this);
+    /**
+     * Occurs when the chapter list of this bookmark has been refreshed.
+     * Unlike {@link Entries}, which delegates to an origin that may be replaced, this
+     * signal stays attached to the bookmark itself.
+     */
+    public get ChaptersChanged(): IObservable<Bookmark, this> {
+        return this.chaptersChanged;
+    }
+
     constructor(
         public readonly Created: Date,
         updated: Date,
@@ -61,8 +71,13 @@ export class Bookmark extends MediaContainer<MediaChild> {
         this.updated.Value = updated;
     }
 
+    /** Persisted identity shared by a bookmark and its stored representation. */
+    public static StorageKeyFor(websiteIdentifier: string, mediaIdentifier: string): string {
+        return `${websiteIdentifier} :: ${mediaIdentifier}`;
+    }
+
     public get StorageKey(): string {
-        return `${this.Parent.Identifier} :: ${this.Identifier}`;
+        return Bookmark.StorageKeyFor(this.Parent.Identifier, this.Identifier);
     }
 
     private origin: MediaContainer<MediaChild>;
@@ -115,6 +130,7 @@ export class Bookmark extends MediaContainer<MediaChild> {
      */
     public async Update(): Promise<void> {
         await this.Origin.Update();
+        await this.chaptersChanged.Dispatch();
     }
 
     /**

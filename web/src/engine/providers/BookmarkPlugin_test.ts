@@ -187,6 +187,42 @@ describe('BookmarkPlugin', () => {
         });
     });
 
+    describe('Update', () => {
+
+        it('Should keep the live bookmark instances when the stored data did not change', async () => {
+            const fixture = new TestFixture()
+                .SetupStoredBookmarks()
+                .SetupWebsitePlugins()
+                .SetupInfoTrackers();
+            const testee = await fixture.CreateTestee();
+            const before = [ ...testee.Entries.Value ];
+
+            await testee.Update();
+
+            expect(testee.Entries.Value).toHaveLength(before.length);
+            for(let index = 0; index < before.length; index++) {
+                expect(testee.Entries.Value[index]).toBe(before[index]);
+            }
+        });
+
+        it('Should replace a bookmark whose stored data changed', async () => {
+            const fixture = new TestFixture()
+                .SetupStoredBookmarks()
+                .SetupWebsitePlugins()
+                .SetupInfoTrackers();
+            const testee = await fixture.CreateTestee();
+            const before = [ ...testee.Entries.Value ];
+            const changed = JSON.parse(JSON.stringify(TestFixture.DefaultStoredEntries)) as BookmarkSerialized[];
+            changed[0].Title = 'Bookmark 01 (renamed)';
+            fixture.StorageControllerMock.LoadPersistent.mockResolvedValue(changed);
+
+            await testee.Update();
+
+            expect(testee.Entries.Value[0]).not.toBe(before[0]);
+            expect(testee.Entries.Value[0].Title).toBe('Bookmark 01 (renamed)');
+        });
+    });
+
     describe('Import', () => {
 
         it('Should successfully import bookmarks', async () => {

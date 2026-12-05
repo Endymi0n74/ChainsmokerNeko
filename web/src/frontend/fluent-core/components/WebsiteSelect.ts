@@ -3,6 +3,7 @@ import type { MediaContainer, MediaChild } from '../../../engine/providers/Media
 import { LocalizationProviderRegistration, type ILocalizationProvider } from '../services/LocalizationProvider';
 import { SettingsManagerRegistration, type ISettingsManager } from '../services/SettingsManager';
 import type { SearchBox } from './SearchBox';
+import { OpenWebsiteWindowForPlugin } from '../../classic/lib/websiteWindow';
 
 import IconSettings from '@fluentui/svg-icons/icons/settings_20_regular.svg?raw';
 import IconBrowse from '@fluentui/svg-icons/icons/open_20_regular.svg?raw';
@@ -225,10 +226,10 @@ export class WebsiteSelect extends FASTElement {
         }
     }
 
-    public OpenBrowser(event: Event) {
+    public async OpenBrowser(event: Event) {
         event.stopPropagation();
         if (this.Selected?.URI) {
-            window.open(this.Selected.URI);
+            await OpenWebsiteWindowForPlugin(this.Selected);
         }
     }
 }

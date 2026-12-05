@@ -33,6 +33,7 @@
     import { Store as UI } from '../stores/Stores.svelte';
     // Hakuneko Engine
     import { TagCategoryResourceKey as R } from '../../../i18n/ILocale';
+    import { OpenWebsiteWindowForPlugin } from '../lib/websiteWindow';
 
     function createDataRow(item: MediaContainer<MediaChild>) {
         return {
@@ -251,7 +252,7 @@
                         iconDescription="Open website URL"
                         on:click={(e) => {
                             e.stopPropagation();
-                            window.open(value.URI);
+                            OpenWebsiteWindowForPlugin(value);
                         }}
                     />
                 </div>

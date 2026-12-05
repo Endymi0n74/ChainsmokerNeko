@@ -1,14 +1,17 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { MangaPlugin } from '../../../engine/providers/MangaPlugin';
-import { OpenWebsiteWindow, OpenWebsiteWindowForURL } from './websiteWindow';
+import { OpenWebsiteWindow, OpenWebsiteWindowForPlugin, OpenWebsiteWindowForURL } from './websiteWindow';
 import type { Bookmark } from '../../../engine/providers/Bookmark';
 
 const mangaURL = 'https://www.japscan.foo/manga/one-piece/';
 
-/** A website whose connector is reduced to the field the rule reads. */
+let websiteCount = 0;
+
+/** A website whose connector is reduced to the fields the rule and the dialog read. */
 function websiteOf(requiresWindow: boolean, title = 'JapScan'): MangaPlugin {
     const website = Object.create(MangaPlugin.prototype);
     Object.defineProperties(website, {
+        Identifier: { value: `website-${++websiteCount}` },
         Scraper: { value: { RequiresVisibleBrowserWindow: requiresWindow } },
         Title: { value: title },
         URI: { value: new URL('https://www.japscan.foo/') },
@@ -21,6 +24,16 @@ function bookmarkOf(requiresWindow: boolean, parent?: unknown): Bookmark {
     return { Parent: parent ?? websiteOf(requiresWindow) } as unknown as Bookmark;
 }
 
+/** The subset of WindowProxy the helper keeps: liveness, focus and the address it opens. */
+function windowOf(): Window {
+    return {
+        closed: false,
+        focus: vi.fn(),
+        opener: {},
+        location: { href: '' },
+    } as unknown as Window;
+}
+
 describe('OpenWebsiteWindow', () => {
     const open = vi.fn();
 
@@ -29,24 +42,133 @@ describe('OpenWebsiteWindow', () => {
         open.mockReset();
     });
 
-    it('keeps the default behaviour when the site does not need its own window', () => {
+    it('keeps the default behaviour when the site does not need its own window', async () => {
         vi.stubGlobal('window', { open });
 
-        expect(OpenWebsiteWindow(bookmarkOf(false))).toBeUndefined();
+        expect(await OpenWebsiteWindow(bookmarkOf(false))).toBeUndefined();
         expect(open).not.toHaveBeenCalled();
     });
 
-    it('opens the website window when the connector requires it and returns what the dialog shows', () => {
+    it('opens the website window when the connector requires it and returns what the dialog shows', async () => {
+        const opened = windowOf();
+        open.mockReturnValue(opened);
         vi.stubGlobal('window', { open });
 
-        expect(OpenWebsiteWindow(bookmarkOf(true))).toEqual({ name: 'JapScan', url: 'https://www.japscan.foo/' });
-        expect(open).toHaveBeenCalledWith('https://www.japscan.foo/', '_blank', 'noopener');
+        expect(await OpenWebsiteWindow(bookmarkOf(true))).toEqual({
+            name: 'JapScan',
+            url: 'https://www.japscan.foo/',
+            reused: false,
+            opened: true,
+        });
+        expect(open).toHaveBeenCalledWith('https://www.japscan.foo/', '_blank');
+        expect(opened.focus).toHaveBeenCalledTimes(1);
     });
 
-    it('does nothing when the bookmark is orphaned (its website is unknown)', () => {
+    it('focuses the window already open for the site instead of opening another one', async () => {
+        const opened = windowOf();
+        open.mockReturnValue(opened);
+        vi.stubGlobal('window', { open });
+        const website = websiteOf(true);
+
+        const first = await OpenWebsiteWindow(bookmarkOf(true, website));
+        const second = await OpenWebsiteWindow(bookmarkOf(true, website));
+
+        expect(first).toEqual({ name: 'JapScan', url: 'https://www.japscan.foo/', reused: false, opened: true });
+        expect(second).toEqual({ name: 'JapScan', url: 'https://www.japscan.foo/', reused: true, opened: true });
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(opened.opener).toBeNull();
+        expect(opened.focus).toHaveBeenCalledTimes(2);
+    });
+
+    it('reuses a window found by the main process before opening one', async () => {
+        const invoke = vi.fn().mockResolvedValue(true);
+        vi.stubGlobal('window', { open });
+        vi.stubGlobal('ipcRenderer', { invoke });
+
+        expect(await OpenWebsiteWindow(bookmarkOf(true))).toEqual({
+            name: 'JapScan',
+            url: 'https://www.japscan.foo/',
+            reused: true,
+            opened: true,
+        });
+        expect(open).not.toHaveBeenCalled();
+        expect(invoke).toHaveBeenCalledWith('ApplicationWindow::FocusWebsiteWindow', 'https://www.japscan.foo/');
+    });
+
+    it('opens a replacement once the website window was closed', async () => {
+        const firstWindow = windowOf();
+        const secondWindow = windowOf();
+        open.mockReturnValueOnce(firstWindow).mockReturnValueOnce(secondWindow);
+        vi.stubGlobal('window', { open });
+        const website = websiteOf(true);
+
+        await OpenWebsiteWindow(bookmarkOf(true, website));
+        (firstWindow as unknown as { closed: boolean }).closed = true;
+        const replacement = await OpenWebsiteWindow(bookmarkOf(true, website));
+
+        expect(replacement.reused).toBe(false);
+        expect(open).toHaveBeenCalledTimes(2);
+        expect(open).toHaveBeenLastCalledWith('https://www.japscan.foo/', '_blank');
+    });
+
+    it('uses the same window for different sites independently', async () => {
+        const firstWindow = windowOf();
+        const secondWindow = windowOf();
+        open.mockReturnValueOnce(firstWindow).mockReturnValueOnce(secondWindow);
         vi.stubGlobal('window', { open });
 
-        expect(OpenWebsiteWindow(bookmarkOf(true, { Identifier: 'japscan' }))).toBeUndefined();
+        await OpenWebsiteWindow(bookmarkOf(true, websiteOf(true)));
+        await OpenWebsiteWindow(bookmarkOf(true, websiteOf(true)));
+
+        expect(open).toHaveBeenCalledTimes(2);
+    });
+
+    it('shares one opening between two fast clicks', async () => {
+        const opened = windowOf();
+        open.mockReturnValue(opened);
+        vi.stubGlobal('window', { open });
+        const website = websiteOf(true);
+
+        const [first, second] = await Promise.all([
+            OpenWebsiteWindow(bookmarkOf(true, website)),
+            OpenWebsiteWindow(bookmarkOf(true, website)),
+        ]);
+
+        expect(first).toEqual({ name: 'JapScan', url: 'https://www.japscan.foo/', reused: false, opened: true });
+        expect(second).toEqual(first);
+        expect(open).toHaveBeenCalledTimes(1);
+    });
+
+    it('tries again when the browser refused to open a window', async () => {
+        open.mockReturnValue(undefined);
+        vi.stubGlobal('window', { open });
+        const website = websiteOf(true);
+
+        expect((await OpenWebsiteWindow(bookmarkOf(true, website))).opened).toBe(false);
+        expect((await OpenWebsiteWindow(bookmarkOf(true, website))).opened).toBe(false);
+
+        expect(open).toHaveBeenCalledTimes(2);
+    });
+
+    it('registers the window opened by a globe button for later clicks', async () => {
+        const opened = windowOf();
+        open.mockReturnValue(opened);
+        vi.stubGlobal('window', { open });
+        const website = websiteOf(true);
+
+        const first = await OpenWebsiteWindowForPlugin(website);
+        const second = await OpenWebsiteWindow(bookmarkOf(true, website));
+
+        expect(first.reused).toBe(false);
+        expect(second.reused).toBe(true);
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(opened.focus).toHaveBeenCalledTimes(2);
+    });
+
+    it('does nothing when the bookmark is orphaned (its website is unknown)', async () => {
+        vi.stubGlobal('window', { open });
+
+        expect(await OpenWebsiteWindow(bookmarkOf(true, { Identifier: 'japscan' }))).toBeUndefined();
         expect(open).not.toHaveBeenCalled();
     });
 });
@@ -64,36 +186,77 @@ describe('OpenWebsiteWindowForURL', () => {
         open.mockReset();
     });
 
-    it('opens the pasted link itself when its site requires the website window', () => {
+    it('opens the pasted link itself when its site requires the website window', async () => {
+        const opened = windowOf();
+        open.mockReturnValue(opened);
         vi.stubGlobal('window', { open });
         stubLookup(websiteOf(true));
 
-        expect(OpenWebsiteWindowForURL(mangaURL)).toEqual({ name: 'JapScan', url: mangaURL });
-        expect(open).toHaveBeenCalledWith(mangaURL, '_blank', 'noopener');
+        expect(await OpenWebsiteWindowForURL(mangaURL)).toEqual({
+            name: 'JapScan',
+            url: mangaURL,
+            reused: false,
+            opened: true,
+        });
+        expect(open).toHaveBeenCalledWith(mangaURL, '_blank');
+        expect(opened.focus).toHaveBeenCalledTimes(1);
     });
 
-    it('keeps the default resolution when the site does not need its window', () => {
+    it('opens a separate window for another pasted link, leaving the validated one alone', async () => {
+        const validated = windowOf();
+        const pasted = windowOf();
+        open.mockReturnValueOnce(validated).mockReturnValueOnce(pasted);
+        vi.stubGlobal('window', { open });
+        const website = websiteOf(true);
+        stubLookup(website);
+
+        await OpenWebsiteWindow(bookmarkOf(true, website));
+        const request = await OpenWebsiteWindowForURL(mangaURL);
+        const later = await OpenWebsiteWindow(bookmarkOf(true, website));
+
+        expect(request).toEqual({ name: 'JapScan', url: mangaURL, reused: false, opened: true });
+        expect(later.reused).toBe(true);
+        expect(open).toHaveBeenCalledTimes(2);
+        expect((validated as unknown as { location: { href: string } }).location.href).toBe('');
+        expect(validated.focus).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not reload the window when the pasted link is already its page', async () => {
+        const opened = windowOf();
+        open.mockReturnValue(opened);
+        vi.stubGlobal('window', { open });
+        stubLookup(websiteOf(true));
+
+        await OpenWebsiteWindowForURL(mangaURL);
+        const request = await OpenWebsiteWindowForURL(mangaURL);
+
+        expect(request).toEqual({ name: 'JapScan', url: mangaURL, reused: true, opened: true });
+        expect(open).toHaveBeenCalledTimes(1);
+        expect((opened as unknown as { location: { href: string } }).location.href).toBe('');
+    });
+
+    it('keeps the default resolution when the site does not need its window', async () => {
         vi.stubGlobal('window', { open });
         stubLookup(websiteOf(false));
 
-        expect(OpenWebsiteWindowForURL(mangaURL)).toBeUndefined();
+        expect(await OpenWebsiteWindowForURL(mangaURL)).toBeUndefined();
         expect(open).not.toHaveBeenCalled();
     });
 
-    it('keeps the default resolution when no site claims the link', () => {
+    it('keeps the default resolution when no site claims the link', async () => {
         vi.stubGlobal('window', { open });
         stubLookup(undefined);
 
-        expect(OpenWebsiteWindowForURL(mangaURL)).toBeUndefined();
+        expect(await OpenWebsiteWindowForURL(mangaURL)).toBeUndefined();
         expect(open).not.toHaveBeenCalled();
     });
 
-    it('asks the engine which site claims the link, instead of matching it itself', () => {
+    it('asks the engine which site claims the link, instead of matching it itself', async () => {
         vi.stubGlobal('window', { open });
         const find = vi.fn(() => undefined);
         vi.stubGlobal('HakuNeko', { PluginController: { FindWebsite: find } });
 
-        OpenWebsiteWindowForURL(mangaURL);
+        await OpenWebsiteWindowForURL(mangaURL);
 
         expect(find).toHaveBeenCalledWith(mangaURL);
     });

@@ -26,6 +26,8 @@ export namespace ApplicationWindow {
         CloseSplash = 'ApplicationWindow::CloseSplash',
         /** Channel for IPC callback with signature: `() => Promise<string>` */
         GetVersion = 'ApplicationWindow::GetVersion',
+        /** Channel for IPC callback with signature: `(url: string) => Promise<boolean>` */
+        FocusWebsiteWindow = 'ApplicationWindow::FocusWebsiteWindow',
     };
 }
 

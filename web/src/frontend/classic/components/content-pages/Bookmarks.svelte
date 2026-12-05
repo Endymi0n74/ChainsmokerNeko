@@ -19,8 +19,8 @@
         UI.selectedItem = undefined;
     }
 
-    function selectBookmark(bookmark: Bookmark) {
-        const request = OpenWebsiteWindow(bookmark);
+    async function selectBookmark(bookmark: Bookmark) {
+        const request = await OpenWebsiteWindow(bookmark);
         if (request) {
             pendingBookmark = bookmark;
             websiteWindow = request;

@@ -1,5 +1,6 @@
 import { MangaPlugin } from '../../../engine/providers/MangaPlugin';
 import type { Bookmark } from '../../../engine/providers/Bookmark';
+import { ApplicationWindow as Channels } from '../../../../../app/src/ipc/Channels';
 
 /** What the dialog has to show once the website window was opened. */
 export interface WebsiteWindowRequest {
@@ -7,27 +8,162 @@ export interface WebsiteWindowRequest {
     name: string;
     /** Address the window was opened on. */
     url: string;
+    /** `true` when an already open window was focused instead of opening a new one. */
+    reused: boolean;
+    /** `false` when the browser refused to open the popup. */
+    opened: boolean;
+}
+
+/** The parts of a website needed to remember and reopen its own page. */
+export interface WebsiteWindowTarget {
+    readonly Identifier: string;
+    readonly Title: string;
+    readonly URI: URL;
+}
+
+interface OpenedWindow {
+    readonly window: Window;
+    /** Address this window was opened on, used to recognize an already pasted page. */
+    url: string;
+}
+
+/** One visible window per website, so repeated clicks do not reload a validated page. */
+const websiteWindows = new Map<string, OpenedWindow>();
+/** One in-flight open per website, so two fast clicks cannot both call `window.open`. */
+const pendingWindows = new Map<string, Promise<WebsiteWindowRequest>>();
+
+/**
+ * Focuses a visible window of the website in the main process. This also recovers a window which
+ * this renderer never registered, for example one opened by the engine or before a reload.
+ * Returns `true` only when such a window was found and focused.
+ */
+async function FocusWebsiteWindowInApplication(url: string): Promise<boolean> {
+    const ipc = (globalThis as { ipcRenderer?: { invoke: (channel: string, ...parameters: unknown[]) => Promise<unknown> } }).ipcRenderer;
+    if (!ipc) {
+        return false;
+    }
+    try {
+        return await ipc.invoke(Channels.App.FocusWebsiteWindow, url) === true;
+    } catch {
+        return false;
+    }
+}
+
+/** The live window registered for this website, forgetting one the user closed. */
+function FindOpenWindow(website: WebsiteWindowTarget): OpenedWindow | undefined {
+    const key = website.Identifier;
+    const opened = websiteWindows.get(key);
+    if (!opened) {
+        return undefined;
+    }
+    if (opened.window.closed) {
+        websiteWindows.delete(key);
+        return undefined;
+    }
+    return opened;
+}
+
+/** Focuses the renderer's handle and, when possible, the actual Electron window. */
+async function FocusOpenWindow(website: WebsiteWindowTarget, opened: OpenedWindow): Promise<boolean> {
+    try {
+        opened.window.focus();
+    } catch {
+        // The window disappeared between the `closed` check and the focus call.
+        websiteWindows.delete(website.Identifier);
+        return false;
+    }
+    await FocusWebsiteWindowInApplication(opened.url);
+    return true;
 }
 
 /**
- * Opens the window of a site whose connector only works through it, and returns what the dialog
- * must show. The rule is the engine's own (`RequiresVisibleBrowserWindow`, the flag the silent
- * new-content check already honours), so every such connector is covered, not just JapScan.
+ * Opens a new window. `register` is `false` for a pasted link which must not replace the handle of
+ * an already open (possibly validated) window.
+ */
+function OpenNewWindow(website: WebsiteWindowTarget, url: string, register = true): WebsiteWindowRequest {
+    let opened: Window | null = null;
+    try {
+        opened = window.open(url, '_blank');
+    } catch { /* a browser may refuse the popup; the dialog says so */ }
+    if (opened) {
+        // Keep the handle for the next click, but do not let the website navigate the app.
+        try {
+            opened.opener = null;
+        } catch { /* cross-origin windows may refuse it; the handle is still usable */ }
+        if (register) {
+            websiteWindows.set(website.Identifier, { window: opened, url });
+        }
+        try {
+            opened.focus();
+        } catch { /* the window is already open, focusing it is best effort */ }
+    }
+    return { name: website.Title, url, reused: false, opened: !!opened };
+}
+
+/**
+ * Opens the given address in the website's window, or focuses the one already open for that site.
+ * Two fast clicks share the first attempt instead of opening two windows while it waits for the
+ * main process. The page is never navigated here, so a challenge validated there is not reloaded.
+ */
+async function OpenOrFocusWindow(website: WebsiteWindowTarget, url: string): Promise<WebsiteWindowRequest> {
+    const key = website.Identifier;
+    const pending = pendingWindows.get(key);
+    if (pending) {
+        return pending;
+    }
+    const task = OpenOrFocusWindowNow(website, url);
+    pendingWindows.set(key, task);
+    try {
+        return await task;
+    } finally {
+        if (pendingWindows.get(key) === task) {
+            pendingWindows.delete(key);
+        }
+    }
+}
+
+async function OpenOrFocusWindowNow(website: WebsiteWindowTarget, url: string): Promise<WebsiteWindowRequest> {
+    const existing = FindOpenWindow(website);
+    if (existing) {
+        if (!await FocusOpenWindow(website, existing)) {
+            return OpenNewWindow(website, url);
+        }
+        return { name: website.Title, url, reused: true, opened: true };
+    }
+    if (await FocusWebsiteWindowInApplication(website.URI.href)) {
+        return { name: website.Title, url, reused: true, opened: true };
+    }
+    return OpenNewWindow(website, url);
+}
+
+/**
+ * Opens the window of a site whose connector only works through it, or focuses the one already
+ * open for that site. The rule is the engine's own (`RequiresVisibleBrowserWindow`, the flag the
+ * silent new-content check already honours), so every such connector is covered, not just JapScan.
+ * Reusing the window also avoids reloading a page on which the site's challenge was just validated.
  * Returns `undefined` for anything else: the caller keeps its own behaviour.
  */
-function OpenVisibleWindow(website: MangaPlugin, url: string): WebsiteWindowRequest | undefined {
+function OpenVisibleWindow(website: MangaPlugin, url: string): Promise<WebsiteWindowRequest> | undefined {
     if (!website.Scraper.RequiresVisibleBrowserWindow) {
         return undefined;
     }
-    window.open(url, '_blank', 'noopener');
-    return { name: website.Title, url };
+    return OpenOrFocusWindow(website, url);
+}
+
+/**
+ * Opens or focuses the website's own home page, for the globe buttons which only browse the site.
+ * Going through the same registry is what lets a window opened there be reused afterwards by the
+ * play button, the title and "Browse Chapters".
+ */
+export function OpenWebsiteWindowForPlugin(website: WebsiteWindowTarget): Promise<WebsiteWindowRequest> {
+    return OpenOrFocusWindow(website, new URL(website.URI).href);
 }
 
 /**
  * Opens the website window for a bookmark which is about to be opened. A bookmark only knows its
  * website, so the site's own address is opened.
  */
-export function OpenWebsiteWindow(bookmark: Bookmark): WebsiteWindowRequest | undefined {
+export async function OpenWebsiteWindow(bookmark: Bookmark): Promise<WebsiteWindowRequest | undefined> {
     const website = bookmark.Parent;
     if (!(website instanceof MangaPlugin)) {
         return undefined;
@@ -36,15 +172,24 @@ export function OpenWebsiteWindow(bookmark: Bookmark): WebsiteWindowRequest | un
 }
 
 /**
- * Opens the website window for a pasted link, before the engine is asked to resolve it. Resolving
- * the link straight away hands it to the engine, which meets the site's challenge on its own and
- * falls back on it; opening the window first makes a pasted link follow the same flow as a
- * bookmark. The pasted link itself is opened, so the challenge is validated on the page the user
- * pasted. Which site claims the link is the engine's own answer (`FindWebsite`, the rule the
- * paste resolution follows as well), so both cannot diverge.
+ * Opens the website window for a pasted link, before the engine is asked to resolve it. When the
+ * site's window is already on that exact link, it is focused; when it is on another page, a
+ * separate window is opened and the existing handle is kept, so a page whose challenge was just
+ * validated is never navigated away. Which site claims the link is the engine's own answer
+ * (`FindWebsite`, the rule the paste resolution follows as well), so both cannot diverge.
  * @param url - The link pasted into the media list.
  */
-export function OpenWebsiteWindowForURL(url: string): WebsiteWindowRequest | undefined {
+export async function OpenWebsiteWindowForURL(url: string): Promise<WebsiteWindowRequest | undefined> {
     const website = HakuNeko.PluginController.FindWebsite(url);
-    return website ? OpenVisibleWindow(website, url) : undefined;
+    if (!website?.Scraper.RequiresVisibleBrowserWindow) {
+        return undefined;
+    }
+    const existing = FindOpenWindow(website);
+    if (existing?.url === url) {
+        if (await FocusOpenWindow(website, existing)) {
+            return { name: website.Title, url, reused: true, opened: true };
+        }
+        return OpenNewWindow(website, url);
+    }
+    return OpenNewWindow(website, url, !existing);
 }
