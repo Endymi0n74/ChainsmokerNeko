@@ -20,9 +20,12 @@ In case the binary file is missing, ensure that it was not removed by your anti-
 
 ::: warning IMPORTANT
 No macOS bundle is published anymore: the x64 and arm64 DMG images are no longer built, the
-`bundles-macos` job has been removed from the release workflow. The DMG images of releases
-older than that removal can still be installed the way described below.
+`bundles-macos` job has been removed from the release workflow.
 :::
+
+### Older releases
+
+The DMG images of releases older than that removal can still be installed:
 
 1. Download a DMG image matching your architecture (from an older release)
 2. Mount and open the DMG image with Finder

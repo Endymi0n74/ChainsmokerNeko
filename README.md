@@ -25,7 +25,7 @@ et l'application installée se met à jour elle-même depuis les releases.
 
 Chaque release embarque huit artefacts. Seuls les paquets Windows sont validés en
 usage réel : les builds Linux sont produits par la CI mais n'ont pas été exercés —
-leur nom de fichier porte `.untested` pour que ce soit visible.
+leur nom de fichier porte la mention ` (untested)` pour que ce soit visible.
 
 macOS n'est plus distribué : les DMG x64 et arm64 ne sont plus construits, le job
 `bundles-macos` a été retiré du workflow de publication. Les releases antérieures à

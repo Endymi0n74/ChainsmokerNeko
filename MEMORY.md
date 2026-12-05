@@ -102,7 +102,7 @@ web/src/engine/platform/          → FetchWindowScript, ChallengeReload, AntiSc
 web/src/engine/providers/         → MangaPlugin, Chapter, BookmarkPlugin, etc.
 app/electron/src/Main.ts          → main Electron (UA fix, serveur local port 64210)
 app/electron/src/ipc/             → FetchProvider (cookies, sentinel, session), RemoteBrowserWindow
-app/electron/scripts/             → deploy-app.mjs, bundle-{x64,ia32,arm64,mjs}, NSIS/AppImage/DMG
+app/electron/scripts/             → deploy-app.mjs, bundle-app-{zip,nsis,appimage,deb}.mjs (Windows + Linux)
 .github/workflows/push-ci.yml    → CI complète 5 jobs en cascade
 ```
 
@@ -151,11 +151,10 @@ Pipeline **5 jobs en cascade** à chaque push non-docs (paths-ignore : `*.md`, `
 | ci | ubuntu | typecheck web/electron/nw + eslint + svelte-check + vue-tsc + build web/electron |
 | bundles-windows | ubuntu | zip x64 + NSIS (3 arches) via deploy-app.mjs |
 | bundles-linux | ubuntu | AppImage + .deb x64 (snap skip si absent) |
-| bundles-macos | macos-13 | DMG x64 + arm64 (iconutil + hdiutil) |
-| release | ubuntu | publie "ChainsmokerNeko <version>" avec tous les artefacts |
+| release | ubuntu | publie "ChainsmokerNeko <version>" avec les 8 artefacts (Windows + Linux) |
 
 - **Cache**: `${{ runner.temp }}/electron-zips` (clé par OS + `package.json` hash)
-- **Artefacts** : 3 zip Windows (x64/ia32/arm64), 3 NSIS (x64/ia32/arm64), AppImage, .deb, 2 DMG (x64/arm64) — 10 fichiers
+- **Artefacts** : 3 zip Windows (x64/ia32/arm64), 3 NSIS (x64/ia32/arm64), AppImage, .deb — 8 fichiers (plus de DMG macOS depuis le retrait du job `bundles-macos`)
 - **Release** : "ChainsmokerNeko <version>" (release nommée, pas nightly), `--latest=false`, `--generate-notes`
 - **Déclenchement release** : push d'un tag `3.*` sur `chainsmoker` (condition `startsWith(github.ref, 'refs/tags/3.')`) — jamais sur `master` (pristine) ; la release prend le nom du tag poussé (`github.ref_name`)
 - ⚠️ Pas d'unicode dans commentaires YAML GitHub
