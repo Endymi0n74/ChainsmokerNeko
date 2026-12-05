@@ -39,6 +39,18 @@ class Sandbox {
             '- Chose.',
             '',
         ]);
+        this.WriteEnglishChangelog([
+            '# Changelog',
+            '',
+            'Intro.',
+            '',
+            '## [2.0.4] - 2026-08-18',
+            '',
+            '### Added',
+            '',
+            '- Thing.',
+            '',
+        ]);
     }
 
     public WriteManifest(relativePath: string, version: string): void {
@@ -50,12 +62,24 @@ class Sandbox {
         fs.writeFileSync(path.join(this.dir, 'CHANGELOG.md'), lines.join(eol));
     }
 
+    public WriteEnglishChangelog(lines: string[]): void {
+        fs.writeFileSync(path.join(this.dir, 'CHANGELOG.en.md'), lines.join(eol));
+    }
+
+    public RemoveEnglishChangelog(): void {
+        fs.rmSync(path.join(this.dir, 'CHANGELOG.en.md'));
+    }
+
     public ReadVersion(relativePath: string): string {
         return JSON.parse(fs.readFileSync(path.join(this.dir, relativePath), 'utf8')).version;
     }
 
     public ReadChangelog(): string {
         return fs.readFileSync(path.join(this.dir, 'CHANGELOG.md'), 'utf8');
+    }
+
+    public ReadEnglishChangelog(): string {
+        return fs.readFileSync(path.join(this.dir, 'CHANGELOG.en.md'), 'utf8');
     }
 
     public Run(args: string[]): ReturnType<typeof spawnSync> {
@@ -85,12 +109,19 @@ describe('bump-version.mjs', () => {
         expect(sandbox.ReadVersion('package.json')).toBe('2.0.5');
         expect(sandbox.ReadVersion('web/package.json')).toBe('2.0.5');
         expect(sandbox.ReadVersion('app/electron/package.json')).toBe('2.0.5');
+        expect(sandbox.ReadVersion('app/electron/build/package.json')).toBe('2.0.5');
         const changelog = sandbox.ReadChangelog();
         expect(changelog).toContain('## [2.0.5] -');
         expect(changelog).toContain('### Ajouté');
         expect(changelog).toContain('_À compléter._');
         expect(changelog.indexOf('## [2.0.5]')).toBeLessThan(changelog.indexOf('## [2.0.4]'));
         expect(changelog.includes('\r\n')).toBe(true);
+        const englishChangelog = sandbox.ReadEnglishChangelog();
+        expect(englishChangelog).toContain('## [2.0.5] -');
+        expect(englishChangelog).toContain('### Added');
+        expect(englishChangelog).toContain('_To be completed._');
+        expect(englishChangelog.indexOf('## [2.0.5]')).toBeLessThan(englishChangelog.indexOf('## [2.0.4]'));
+        expect(englishChangelog.includes('\r\n')).toBe(true);
     });
 
     it('Should refuse to bump when the manifests are misaligned', () => {
@@ -117,7 +148,7 @@ describe('bump-version.mjs', () => {
         expect(result.stderr).toContain('Invalid version');
     });
 
-    it('Should refuse when the changelog already contains the target entry', () => {
+    it('Should refuse when the French changelog already contains the target entry', () => {
         sandbox.WriteChangelog([
             '# Changelog',
             '',
@@ -130,7 +161,32 @@ describe('bump-version.mjs', () => {
         ]);
         const result = sandbox.Run([ '2.0.5' ]);
         expect(result.status).not.toBe(0);
-        expect(result.stderr).toContain('already contains');
+        expect(result.stderr).toContain('CHANGELOG.md already contains');
+    });
+
+    it('Should refuse when the English changelog already contains the target entry', () => {
+        sandbox.WriteEnglishChangelog([
+            '# Changelog',
+            '',
+            'Intro.',
+            '',
+            '## [2.0.5] - 2026-08-18',
+            '',
+            '## [2.0.4] - 2026-08-18',
+            '',
+        ]);
+        const result = sandbox.Run([ '2.0.5' ]);
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain('CHANGELOG.en.md already contains');
+    });
+
+    it('Should refuse when the English changelog is missing', () => {
+        sandbox.RemoveEnglishChangelog();
+        const result = sandbox.Run([ '2.0.5' ]);
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain('CHANGELOG.en.md not found');
+        expect(sandbox.ReadVersion('package.json')).toBe('2.0.4');
+        expect(sandbox.ReadChangelog()).not.toContain('## [2.0.5]');
     });
 
     it('Should not modify anything in dry-run mode', () => {
@@ -139,6 +195,7 @@ describe('bump-version.mjs', () => {
         expect(result.stdout).toContain('[dry-run]');
         expect(sandbox.ReadVersion('package.json')).toBe('2.0.4');
         expect(sandbox.ReadChangelog()).not.toContain('## [2.0.5]');
+        expect(sandbox.ReadEnglishChangelog()).not.toContain('## [2.0.5]');
     });
 
     it('Should refuse when no version is provided', () => {

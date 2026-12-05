@@ -3,9 +3,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Bump the release version atomically across every versioned manifest and the
- * changelog, so the manifests can never drift apart (the CI guardrail becomes
- * a safety net instead of the only defense).
+ * Bump the release version atomically across every versioned manifest and both
+ * changelogs, so the manifests and the bundled release notes can never drift
+ * apart (the CI guardrail becomes a safety net instead of the only defense).
  *
  * Usage:
  *   node scripts/bump-version.mjs 2.0.5
@@ -83,42 +83,47 @@ for(const manifest of manifests) {
     }
 }
 
-// --- Validate the changelog before touching anything -----------------------
-
-const changelogFile = path.join(root, 'CHANGELOG.md');
-let changelog;
-try {
-    changelog = fs.readFileSync(changelogFile, 'utf8');
-} catch {
-    console.error('CHANGELOG.md not found.');
-    process.exit(1);
-}
-
-if(changelog.includes(`## [${version}]`)) {
-    console.error(`CHANGELOG.md already contains an entry for [${version}].`);
-    process.exit(1);
-}
+// --- Validate the changelogs before touching anything ----------------------
 
 const now = new Date();
 const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-const eol = changelog.includes('\r\n') ? '\r\n' : '\n';
-const lines = changelog.split(/\r?\n/);
-const insertAt = lines.findIndex(line => line.startsWith('## ['));
-if(insertAt === -1) {
-    console.error('CHANGELOG.md: no version section found — cannot insert the new entry.');
-    process.exit(1);
-}
-const newSection = [
-    `## [${version}] - ${date}`,
-    '',
-    '### Ajouté',
-    '',
-    '- _À compléter._',
-    '',
-].join(eol);
-lines.splice(insertAt, 0, newSection);
-const newChangelog = lines.join(eol);
+const changelogs = [
+    { relativePath: 'CHANGELOG.md', section: '### Ajouté', placeholder: '- _À compléter._' },
+    { relativePath: 'CHANGELOG.en.md', section: '### Added', placeholder: '- _To be completed._' },
+].map(({ relativePath, section, placeholder }) => {
+    const file = path.join(root, relativePath);
+    let changelog;
+    try {
+        changelog = fs.readFileSync(file, 'utf8');
+    } catch {
+        console.error(`${relativePath} not found.`);
+        process.exit(1);
+    }
+
+    if(changelog.includes(`## [${version}]`)) {
+        console.error(`${relativePath} already contains an entry for [${version}].`);
+        process.exit(1);
+    }
+
+    const eol = changelog.includes('\r\n') ? '\r\n' : '\n';
+    const lines = changelog.split(/\r?\n/);
+    const insertAt = lines.findIndex(line => line.startsWith('## ['));
+    if(insertAt === -1) {
+        console.error(`${relativePath}: no version section found — cannot insert the new entry.`);
+        process.exit(1);
+    }
+    const newSection = [
+        `## [${version}] - ${date}`,
+        '',
+        section,
+        '',
+        placeholder,
+        '',
+    ].join(eol);
+    lines.splice(insertAt, 0, newSection);
+    return { relativePath, file, updated: lines.join(eol) };
+});
 
 // --- Apply (or report) ------------------------------------------------------
 
@@ -126,7 +131,9 @@ if(dryRun) {
     for(const manifest of manifests) {
         console.log(`[dry-run] ${manifest.manifestPath}: ${current} -> ${version}`);
     }
-    console.log(`[dry-run] CHANGELOG.md: entry [${version}] - ${date} would be added.`);
+    for(const changelog of changelogs) {
+        console.log(`[dry-run] ${changelog.relativePath}: entry [${version}] - ${date} would be added.`);
+    }
     console.log(`[dry-run] No file was modified.`);
     process.exit(0);
 }
@@ -136,6 +143,8 @@ for(const manifest of manifests) {
     fs.writeFileSync(manifest.file, updated);
     console.log(`${manifest.manifestPath}: ${current} -> ${version}`);
 }
-fs.writeFileSync(changelogFile, newChangelog);
-console.log(`CHANGELOG.md: entry [${version}] - ${date} added.`);
-console.log(`Version bumped to ${version} — fill the changelog entry, review, then commit.`);
+for(const changelog of changelogs) {
+    fs.writeFileSync(changelog.file, changelog.updated);
+    console.log(`${changelog.relativePath}: entry [${version}] - ${date} added.`);
+}
+console.log(`Version bumped to ${version} — fill the changelog entries, review, then commit.`);

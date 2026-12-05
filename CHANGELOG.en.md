@@ -5,6 +5,43 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.49] - 2026-12-05
+
+### Fixed
+
+- **A validated challenge click is kept even if the challenge widget stays displayed**: a
+  `cf_clearance` rotation on a site declaring it conclusive lifts the probe silence, the proof is taken
+  on the next round and navigation resumes. The permanent "validated widget stays displayed" scenario
+  fails without this rule.
+- **The website window is reused per site**: play, title, "Browse Chapters", bookmark tiles and globe
+  buttons (classic and fluent) no longer reload a page whose challenge was just validated. The window is
+  found again by origin after a renderer reload; a different pasted link opens a separate window without
+  touching the validated one.
+- **All site accesses go through its window and a single modal**: a pasted link and the whole media row
+  now follow the same path as play and title; the validation button reads "J'ai validé le défi"
+  ("I have validated the challenge") and a reused window is distinguished from an opening or a blocked
+  pop-up.
+- **The unread bookmark badge is reactive**: bookmarks report their chapter changes, flag and chapter
+  notifications are coalesced, and replacing the origin with the catalogue no longer clears the already
+  read chapters of a stand-in origin.
+- **The MangaMoins icon is embedded again**: the WebP is re-encoded below 4 KB (112×112, 3,930 bytes),
+  so Vite inlines it as `data:image/webp` instead of emitting an asset URL that broke the icon test.
+
+### Changed
+
+- **The media list is virtualized**: only visible rows are rendered, the real row height (22.39 px) is
+  measured instead of assumed, and scrolling stays contiguous without jumps.
+- **macOS is no longer distributed**: the `bundles-macos` job is removed; a release publishes eight
+  Windows and Linux artifacts (3 zips, 3 NSIS installers, AppImage, `.deb`). DMGs from earlier releases
+  remain available.
+
+### Validation
+
+- Full unit suites: web **2522 passed** (5 skipped, 1 todo), Electron **59/59**; e2e **855/855**.
+- `npm run check --workspace=web`: tsc, ESLint, svelte-check, vue-tsc and coding rules green.
+- Targeted `changelog_test.ts` + `BumpVersion_test.ts`: **23/23 passed**.
+- Windows x64 **3.0.49** bundle built locally for human validation before publication.
+
 ## [3.0.48] - 2026-12-04
 
 ### Fixed

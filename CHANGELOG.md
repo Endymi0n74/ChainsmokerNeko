@@ -3,6 +3,42 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.49] - 2026-12-05
+
+### Corrigé
+
+- **Un clic de validation reste acquis même si le widget de défi demeure affiché** : une rotation de
+  `cf_clearance` sur un site qui la déclare concluante lève le silence de la sonde, la preuve est prise
+  au tour suivant et la navigation reprend. Le scénario permanent « validated widget stays displayed »
+  échoue sans cette règle.
+- **La fenêtre du site est réutilisée par site** : play, titre, « Browse Chapters », tuiles de favoris et
+  boutons globe (classique et fluent) ne rechargent plus une page où le défi vient d'être validé. La
+  fenêtre est retrouvée par origine après un rechargement du renderer ; un lien collé différent ouvre une
+  fenêtre séparée sans toucher à la fenêtre validée.
+- **Tous les accès à un site passent par sa fenêtre et une seule modale** : un lien collé et toute la
+  ligne de média suivent désormais le même chemin que le play et le titre ; le bouton de validation dit
+  « J'ai validé le défi » et la fenêtre réutilisée est distinguée d'une ouverture ou d'un pop-up bloqué.
+- **Le badge « non lus » des favoris est réactif** : les favoris signalent leurs changements de chapitres,
+  les notifications de flags et de chapitres sont coalescées, et le remplacement de l'origine par le
+  catalogue ne vide plus les chapitres déjà lus d'une origine stand-in.
+- **L'icône MangaMoins est de nouveau embarquée** : le WebP est réencodé sous 4 Ko (112×112, 3 930 octets),
+  donc Vite l'inline en `data:image/webp` au lieu d'émettre une URL d'asset qui cassait le test d'icônes.
+
+### Modifié
+
+- **La liste des médias est virtualisée** : seules les lignes visibles sont rendues, la hauteur réelle
+  d'une ligne (22,39 px) est mesurée au lieu d'être supposée, et le défilement reste contigu sans saut.
+- **macOS n'est plus distribué** : le job `bundles-macos` est retiré ; une release publie huit artefacts
+  Windows et Linux (3 zips, 3 installeurs NSIS, AppImage, `.deb`). Les DMG des releases antérieures
+  restent disponibles.
+
+### Validation
+
+- Unitaires complets : web **2522 réussis** (5 ignorés, 1 todo), Electron **59/59** ; e2e **855/855**.
+- `npm run check --workspace=web` : tsc, ESLint, svelte-check, vue-tsc et règles de code verts.
+- Tests ciblés `changelog_test.ts` + `BumpVersion_test.ts` : **23/23 réussis**.
+- Bundle Windows x64 **3.0.49** construit localement pour validation humaine avant publication.
+
 ## [3.0.48] - 2026-12-04
 
 ### Corrigé
