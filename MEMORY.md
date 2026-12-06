@@ -4,7 +4,8 @@
 > Session 6 déc. 2026 (**PROJET ABOUTI — PAUSE**) : la 3.0.50 reste la seule release et le seul tag
 > (sept anciennes releases 3.0.31→3.0.49 et tous les tags historiques supprimés, localement et sur le
 > fork). Nettoyage local : `.tmp`, `app/electron/.tmp`, `app/electron/bundle`, builds web/nw/Electron
-> et docs supprimés ; `.user-data` (profil/cookies) et `node_modules` conservés. Les messages de
+> et docs supprimés ; le dossier `app/electron/bundle` reste vide (verrou Windows) ; `.user-data`
+> (profil/cookies) et `node_modules` conservés. Les messages de
 > commit français de l'historique n'ont pas été réécrits : cela aurait changé les hashes et invalidé
 > le tag/release 3.0.50 ; les nouveaux commits sont en anglais.
 > Session 6 déc. 2026 (**3.0.50 PUBLIÉE**) : recoller exactement la même URL secondaire
@@ -311,7 +312,7 @@ cd haruneko/web && node ../node_modules/vue-tsc/bin/vue-tsc --noEmit
 - Electron 43.3.0 (Chromium 150), Node 26 local, CI Node 24
 - `.npmrc`: `engine-strict=true`, `package-lock.json` committé (`npm ci` en CI)
 - `app/electron/.tmp/` : supprimé lors de la clôture (builds de test, sondes, cache Electron).
-- `app/electron/bundle/` : supprimé lors de la clôture ; les artefacts 3.0.50 sont sur GitHub.
+- `app/electron/bundle/` : contenu supprimé lors de la clôture ; le dossier vide reste verrouillé par Windows ; les artefacts 3.0.50 sont sur GitHub.
 - Env bundle : `MAKENSIS` (NSIS portable), `HAKUNEKO_ELECTRON_CACHE=D:\Codex\.electron-cache`
 - ⚠️ Windows quirks: `//` au lieu de `/` pour paths Git Bash, `taskkill //F //IM` pour tuer l'app
 - Lancement app : `node .tmp/launch-app.mjs` (détaché, profil `.user-data`, log `.tmp/electron-launch.log`)
