@@ -18,6 +18,8 @@ et l'application installée se met à jour elle-même depuis les releases.
 
 👉 **[Dernière release](https://github.com/Endymi0n74/ChainsmokerNeko/releases/latest)**
 
+La **3.0.50** est la dernière release publiée.
+
 | Plateforme | Paquets | État |
 |---|---|---|
 | Windows 10/11 x64 · ia32 · arm64 | `.zip` portable ou `setup.exe` (NSIS) | zip portable x64 validé ; autres non testés |

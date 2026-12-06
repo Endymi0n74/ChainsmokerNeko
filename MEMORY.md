@@ -1,7 +1,7 @@
 # Mémoire du projet — ChainsmokerNeko (fork Haruneko)
 
 > Fichier de contexte pour les sessions Freebuff. À lire en début de session.
-> Session 6 déc. 2026 (**3.0.50 préparée, non publiée**) : recoller exactement la même URL secondaire
+> Session 6 déc. 2026 (**3.0.50 PUBLIÉE**) : recoller exactement la même URL secondaire
 > refocalise désormais sa fenêtre. `websiteWindow.ts` mémorise les fenêtres secondaires par site et URL
 > (`secondaryWindows`), sans toucher au registre principal validé ; une fenêtre secondaire fermée est
 > remplacée, et `ApplicationWindow::FocusWebsiteWindow(url, exact)` retrouve la fenêtre exacte après un
@@ -21,8 +21,13 @@
 > → validation → favori : plugin de test sur `challenge.test` avec `window.open` bouchonné, aucun
 > réseau, favori absent avant le clic et présent après) ;
 > **12/12** helpers. Unitaires web 2537/2543, Electron 62/62, checks web/Electron et `check:versions`
-> verts. Version 3.0.50 dans les quatre manifests + entrées CHANGELOG FR/EN ; tag et release 3.0.49
-> inchangés. Aucun tag, push ni release effectué pour 3.0.50.
+> verts. Version 3.0.50 dans les quatre manifests + entrées CHANGELOG FR/EN ; README FR/EN mis à jour
+> (Ctrl+V + release 3.0.50). Branche et tag poussés sur `fork/chainsmoker` (commit `2f161bfc2`) ;
+> release « ChainsmokerNeko 3.0.50 » publiée le 6 déc. à 08:00:38 Z :
+> https://github.com/Endymi0n74/ChainsmokerNeko/releases/tag/3.0.50, CI `47624598284` verte 4/4,
+> huit artefacts Windows/Linux, `latest` non brouillon ; la release 3.0.49 reste intacte. Bundle local
+> x64 3.0.50 construit avant publication (SHA-256 `e29e9d96…`) ; Ctrl+V dans l'UI packagée reste à
+> confirmer par l'utilisateur.
 > Session 6 déc. 2026 (**3.0.49 publiée**) : release GitHub
 > https://github.com/Endymi0n74/ChainsmokerNeko/releases/tag/3.0.49, huit artefacts Windows/Linux
 > (macOS retiré), notes bilingues. Le workflow du tag a construit et publié les assets ; le zip

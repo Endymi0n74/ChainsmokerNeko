@@ -18,6 +18,8 @@ app updates itself from the releases.
 
 👉 **[Latest release](https://github.com/Endymi0n74/ChainsmokerNeko/releases/latest)**
 
+**3.0.50** is the latest published release.
+
 | Platform | Packages | Status |
 |---|---|---|
 | Windows 10/11 x64 · ia32 · arm64 | portable `.zip` or `setup.exe` (NSIS) | portable x64 zip validated; others untested |
