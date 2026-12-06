@@ -23,10 +23,10 @@ et l'application installée se met à jour elle-même depuis les releases.
 | Windows 10/11 x64 · ia32 · arm64 | `.zip` portable ou `setup.exe` (NSIS) | zip portable x64 validé ; autres non testés |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | non testé |
 
-Depuis la 3.0.49, chaque release embarque huit artefacts. Seul le zip portable Windows x64
-a été validé en usage réel : le `setup.exe`, les autres builds Windows et Linux sont
-produits par la CI mais n'ont pas été exercés — leur nom de fichier porte `.untested`
-quand c'est le cas.
+Depuis la 3.0.49, chaque release embarque huit artefacts ; la 3.0.50 ajoute l'ajout d'un
+favori par Ctrl+V. Seul le zip portable Windows x64 a été validé en usage réel : le
+`setup.exe`, les autres builds Windows et Linux sont produits par la CI mais n'ont pas
+été exercés — leur nom de fichier porte `.untested` quand c'est le cas.
 
 macOS n'est plus distribué : les DMG x64 et arm64 ne sont plus construits. Les releases
 antérieures à ce retrait les contiennent encore, sans être testées.
@@ -49,6 +49,9 @@ antérieures à ce retrait les contiennent encore, sans être testées.
 - **Navigation de site unifiée** : play, titre, chapitres, favoris, liens collés et
   boutons globe ouvrent ou réutilisent la fenêtre du site. Une page où le défi vient
   d'être validé n'est plus rechargée ; une seule modale guide la validation.
+- **Ajout d'un favori avec Ctrl+V** : hors d'un champ de saisie, coller l'URL d'une
+  œuvre reconnue l'ajoute directement aux favoris (Classic et FluentCore), sans doublon ;
+  les sites à validation passent par leur fenêtre et la modale dédiée.
 - **Favoris réactifs et listes fluides** : le badge « non lus » suit les mises à jour
   des chapitres, et les longues listes ne rendent que les lignes visibles, à leur
   hauteur réelle.

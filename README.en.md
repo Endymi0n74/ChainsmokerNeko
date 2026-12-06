@@ -23,10 +23,10 @@ app updates itself from the releases.
 | Windows 10/11 x64 · ia32 · arm64 | portable `.zip` or `setup.exe` (NSIS) | portable x64 zip validated; others untested |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | untested |
 
-Since 3.0.49, every release ships eight artifacts. Only the portable Windows x64 zip has
-been validated in real use: the `setup.exe`, the other Windows builds and Linux are
-produced by CI but have not been exercised — their file names carry `.untested` where
-applicable.
+Since 3.0.49, every release ships eight artifacts; 3.0.50 adds Ctrl+V bookmarking. Only
+the portable Windows x64 zip has been validated in real use: the `setup.exe`, the other
+Windows builds and Linux are produced by CI but have not been exercised — their file names
+carry `.untested` where applicable.
 
 macOS is no longer distributed: the x64 and arm64 DMGs are no longer built. Releases older
 than that removal still carry them, untested.
@@ -49,6 +49,9 @@ than that removal still carry them, untested.
 - **One site window everywhere**: play, title, chapters, bookmarks, pasted links and globe
   buttons open or reuse the site window. A page whose challenge was just validated is no
   longer reloaded, and a single dialog guides the validation.
+- **Add a bookmark with Ctrl+V**: outside a text field, pasting the URL of a supported
+  work adds it to the bookmarks in both Classic and FluentCore, without duplicates; sites
+  that require validation go through their window and the dedicated modal.
 - **Live bookmarks and fluid lists**: the unread badge follows chapter updates, and long
   lists render only the visible rows at their measured height.
 - **Connectors kept alive after upstream drops them**: CrunchyScan, YaoiScanFR,
