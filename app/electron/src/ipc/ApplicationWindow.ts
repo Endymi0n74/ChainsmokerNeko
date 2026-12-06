@@ -24,9 +24,10 @@ export class ApplicationWindow extends BrowserWindow {
     /**
      * Brings a visible window of the given website to the front. A cross-origin window cannot
      * reliably focus itself from the renderer, so reuse asks the main process; matching on the
-     * origin also covers a challenge window opened outside the frontend registry.
+     * origin also covers a challenge window opened outside the frontend registry. With `exact`,
+     * only the requested address is accepted, which is used to recover a secondary pasted-link window.
      */
-    private async FocusWebsiteWindow(url: string): Promise<boolean> {
+    private async FocusWebsiteWindow(url: string, exact = false): Promise<boolean> {
         let target: URL;
         try {
             target = new URL(url);
@@ -45,8 +46,10 @@ export class ApplicationWindow extends BrowserWindow {
             })
             .filter((entry): entry is { window: BrowserWindow; url: URL } => !!entry);
         // Prefer the exact page; the origin is the fallback when the site redirected the window.
-        const window = (candidates.find(entry => entry.url.href === target.href)
-            ?? candidates.find(entry => entry.url.origin === target.origin))?.window;
+        const window = (exact
+            ? candidates.find(entry => entry.url.href === target.href)
+            : candidates.find(entry => entry.url.href === target.href)
+                ?? candidates.find(entry => entry.url.origin === target.origin))?.window;
         if (!window) return false;
         if (window.isMinimized()) window.restore();
         window.show();

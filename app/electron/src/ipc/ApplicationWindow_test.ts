@@ -113,6 +113,55 @@ describe('ApplicationWindow', () => {
             expect(site.focus).toHaveBeenCalled();
         });
 
+        it('focuses the exact page when another window shares its origin', async () => {
+            const fixture = new TestFixture();
+            const testee = fixture.CreatTestee();
+            const first = {
+                isDestroyed: () => false,
+                isVisible: () => true,
+                isMinimized: () => false,
+                show: vi.fn(),
+                focus: vi.fn(),
+                webContents: { getURL: () => 'https://www.japscan.foo/challenge-a' },
+            };
+            const second = {
+                isDestroyed: () => false,
+                isVisible: () => true,
+                isMinimized: () => false,
+                show: vi.fn(),
+                focus: vi.fn(),
+                webContents: { getURL: () => 'https://www.japscan.foo/challenge-b' },
+            };
+            const { BrowserWindow } = await import('electron');
+            (BrowserWindow as unknown as { allWindows: unknown[] }).allWindows = [testee, first, second];
+            testee.RegisterChannels(fixture.mockIPC);
+            const call = vi.mocked(fixture.mockIPC.Listen).mock.calls.find(([channel]) => channel === Channels.App.FocusWebsiteWindow);
+
+            await expect((call![1] as (url: string, exact: boolean) => Promise<boolean>)('https://www.japscan.foo/challenge-b', true)).resolves.toBe(true);
+            expect(second.focus).toHaveBeenCalled();
+            expect(first.focus).not.toHaveBeenCalled();
+        });
+
+        it('does not fall back to the origin when an exact URL is requested', async () => {
+            const fixture = new TestFixture();
+            const testee = fixture.CreatTestee();
+            const site = {
+                isDestroyed: () => false,
+                isVisible: () => true,
+                isMinimized: () => false,
+                show: vi.fn(),
+                focus: vi.fn(),
+                webContents: { getURL: () => 'https://www.japscan.foo/challenge-a' },
+            };
+            const { BrowserWindow } = await import('electron');
+            (BrowserWindow as unknown as { allWindows: unknown[] }).allWindows = [testee, site];
+            testee.RegisterChannels(fixture.mockIPC);
+            const call = vi.mocked(fixture.mockIPC.Listen).mock.calls.find(([channel]) => channel === Channels.App.FocusWebsiteWindow);
+
+            await expect((call![1] as (url: string, exact: boolean) => Promise<boolean>)('https://www.japscan.foo/challenge-b', true)).resolves.toBe(false);
+            expect(site.focus).not.toHaveBeenCalled();
+        });
+
         it('prefers the exact page when several windows share the website origin', async () => {
             const fixture = new TestFixture();
             const testee = fixture.CreatTestee();

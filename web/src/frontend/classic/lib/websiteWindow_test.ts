@@ -92,7 +92,7 @@ describe('OpenWebsiteWindow', () => {
             opened: true,
         });
         expect(open).not.toHaveBeenCalled();
-        expect(invoke).toHaveBeenCalledWith('ApplicationWindow::FocusWebsiteWindow', 'https://www.japscan.foo/');
+        expect(invoke).toHaveBeenCalledWith('ApplicationWindow::FocusWebsiteWindow', 'https://www.japscan.foo/', false);
     });
 
     it('opens a replacement once the website window was closed', async () => {
@@ -238,6 +238,19 @@ describe('OpenWebsiteWindowForURL', () => {
         expect(open).toHaveBeenCalledTimes(2);
         expect(pasted.focus).toHaveBeenCalledTimes(2);
         expect(validated.focus).toHaveBeenCalledTimes(1);
+    });
+
+    it('recovers an exact secondary window through the main process after a renderer reload', async () => {
+        const invoke = vi.fn().mockResolvedValue(true);
+        vi.stubGlobal('window', { open });
+        vi.stubGlobal('ipcRenderer', { invoke });
+        stubLookup(websiteOf(true));
+
+        const request = await OpenWebsiteWindowForURL(mangaURL);
+
+        expect(request).toEqual({ name: 'JapScan', url: mangaURL, reused: true, opened: true });
+        expect(open).not.toHaveBeenCalled();
+        expect(invoke).toHaveBeenCalledWith('ApplicationWindow::FocusWebsiteWindow', mangaURL, true);
     });
 
     it('opens a replacement when the secondary window was closed', async () => {

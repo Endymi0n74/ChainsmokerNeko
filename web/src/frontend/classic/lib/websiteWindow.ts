@@ -44,13 +44,13 @@ function SecondaryWindowKey(website: WebsiteWindowTarget, url: string): string {
  * this renderer never registered, for example one opened by the engine or before a reload.
  * Returns `true` only when such a window was found and focused.
  */
-async function FocusWebsiteWindowInApplication(url: string): Promise<boolean> {
+async function FocusWebsiteWindowInApplication(url: string, exact = false): Promise<boolean> {
     const ipc = (globalThis as { ipcRenderer?: { invoke: (channel: string, ...parameters: unknown[]) => Promise<unknown> } }).ipcRenderer;
     if (!ipc) {
         return false;
     }
     try {
-        return await ipc.invoke(Channels.App.FocusWebsiteWindow, url) === true;
+        return await ipc.invoke(Channels.App.FocusWebsiteWindow, url, exact) === true;
     } catch {
         return false;
     }
@@ -82,6 +82,15 @@ function ForgetOpenWindow(website: WebsiteWindowTarget, opened: OpenedWindow): v
     }
 }
 
+/** Drops secondary handles the user closed, including URLs not visited again. */
+function PruneSecondaryWindows(): void {
+    for (const [key, opened] of secondaryWindows) {
+        if (opened.window.closed) {
+            secondaryWindows.delete(key);
+        }
+    }
+}
+
 /** The live secondary window registered for this site and exact URL, if any. */
 function FindSecondaryWindow(website: WebsiteWindowTarget, url: string): OpenedWindow | undefined {
     const key = SecondaryWindowKey(website, url);
@@ -97,7 +106,7 @@ function FindSecondaryWindow(website: WebsiteWindowTarget, url: string): OpenedW
 }
 
 /** Focuses the renderer's handle and, when possible, the actual Electron window. */
-async function FocusOpenWindow(website: WebsiteWindowTarget, opened: OpenedWindow): Promise<boolean> {
+async function FocusOpenWindow(website: WebsiteWindowTarget, opened: OpenedWindow, exact = false): Promise<boolean> {
     try {
         opened.window.focus();
     } catch {
@@ -105,7 +114,7 @@ async function FocusOpenWindow(website: WebsiteWindowTarget, opened: OpenedWindo
         ForgetOpenWindow(website, opened);
         return false;
     }
-    await FocusWebsiteWindowInApplication(opened.url);
+    await FocusWebsiteWindowInApplication(opened.url, exact);
     return true;
 }
 
@@ -219,6 +228,7 @@ export async function OpenWebsiteWindowForURL(url: string): Promise<WebsiteWindo
     if (!website?.Scraper.RequiresVisibleBrowserWindow) {
         return undefined;
     }
+    PruneSecondaryWindows();
     const existing = FindOpenWindow(website);
     if (existing?.url === url) {
         if (await FocusOpenWindow(website, existing)) {
@@ -227,11 +237,12 @@ export async function OpenWebsiteWindowForURL(url: string): Promise<WebsiteWindo
         return OpenNewWindow(website, url);
     }
     const secondary = FindSecondaryWindow(website, url);
-    if (secondary) {
-        if (await FocusOpenWindow(website, secondary)) {
-            return { name: website.Title, url, reused: true, opened: true };
-        }
-        return OpenNewWindow(website, url, existing ? 'secondary' : 'primary');
+    if (secondary && await FocusOpenWindow(website, secondary, true)) {
+        return { name: website.Title, url, reused: true, opened: true };
+    }
+    // The registry does not survive a renderer reload; recover the exact window from the main process.
+    if (await FocusWebsiteWindowInApplication(url, true)) {
+        return { name: website.Title, url, reused: true, opened: true };
     }
     return OpenNewWindow(website, url, existing ? 'secondary' : 'primary');
 }
