@@ -3,6 +3,34 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.50] - 2026-12-06
+
+### Ajouté
+
+- **Ajouter un favori avec Ctrl+V** : hors d'un champ de saisie, coller l'URL d'une œuvre reconnue
+  l'ajoute directement aux favoris, sans doublon et sans remplacer la sélection courante. L'étoile de
+  la ligne et la vue Bookmarks se mettent à jour immédiatement ; les sites qui exigent une fenêtre de
+  validation passent par la même modale. Dans un champ de saisie ou une modale ouverte, Ctrl+V conserve
+  son comportement natif et n'ajoute rien.
+
+### Corrigé
+
+- **Recoller exactement la même URL secondaire refocalise sa fenêtre** : une fenêtre ouverte pour un
+  lien collé qui n'est pas la page principale du site est désormais mémorisée par site et URL. Un
+  second collage identique la remet au premier plan au lieu d'en ouvrir une autre ; la fenêtre validée
+  du site reste intacte, et une fenêtre secondaire fermée est remplacée. Après un rechargement du
+  renderer, la fenêtre exacte est retrouvée via l'IPC.
+
+### Validation
+
+- Test dédié du registre secondaire : **19/19** tests de fenêtre de site, dont recollage identique,
+  fenêtre principale préservée, récupération exacte après rechargement et remplacement après fermeture.
+- Tests du collage : **8/8** helpers de presse-papiers ; e2e réel **Ctrl+V → favori** sur MangaDex,
+  étoile actualisée, doublon refusé, modale ignorée, URL non supportée signalée et collage natif
+  préservé dans la recherche.
+- Unitaires web **2533 réussis** (5 ignorés, 1 todo), Electron **62/62**, e2e **860/860** ;
+  `npm run check --workspace=web`, `npm run check --workspace=app/electron` et `check:versions` verts.
+
 ## [3.0.49] - 2026-12-05
 
 ### Corrigé

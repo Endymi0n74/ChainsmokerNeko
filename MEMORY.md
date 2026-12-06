@@ -1,6 +1,20 @@
 # Mémoire du projet — ChainsmokerNeko (fork Haruneko)
 
 > Fichier de contexte pour les sessions Freebuff. À lire en début de session.
+> Session 6 déc. 2026 (**3.0.50 préparée, non publiée**) : recoller exactement la même URL secondaire
+> refocalise désormais sa fenêtre. `websiteWindow.ts` mémorise les fenêtres secondaires par site et URL
+> (`secondaryWindows`), sans toucher au registre principal validé ; une fenêtre secondaire fermée est
+> remplacée, et `ApplicationWindow::FocusWebsiteWindow(url, exact)` retrouve la fenêtre exacte après un
+> rechargement du renderer. Test dédié ajouté : 19/19 tests de fenêtre, dont recollage, préservation du
+> principal, récupération IPC exacte et remplacement. Ctrl+V hors champ de saisie ajoute maintenant
+> l'URL copiée aux favoris : `clipboard.ts` filtre les URL HTTP(S), `MediaSelect.svelte` ajoute sans
+> doublon, rafraîchit la vue Bookmarks et affiche une notification ; les champs de recherche gardent
+> le collage natif et les sites à fenêtre passent par la modale de validation. L'étoile et la liste
+> Bookmarks sont réactives via `BookmarkPlugin.Entries` ; un second Ctrl+V ne crée pas de doublon.
+> Tests e2e réels : Ctrl+V → favori, étoile, doublon, modale ignorée, URL non supportée et collage
+> natif dans la recherche ; 8/8 tests de helpers. Unitaires web 2533/2539, Electron 62/62, e2e
+> 860/860, checks web/Electron verts. Version 3.0.50 dans les quatre manifests + entrées CHANGELOG
+> FR/EN ; tag et release 3.0.49 inchangés. Aucun tag, push ni release effectué pour 3.0.50.
 > Session 6 déc. 2026 (**3.0.49 publiée**) : release GitHub
 > https://github.com/Endymi0n74/ChainsmokerNeko/releases/tag/3.0.49, huit artefacts Windows/Linux
 > (macOS retiré), notes bilingues. Le workflow du tag a construit et publié les assets ; le zip
