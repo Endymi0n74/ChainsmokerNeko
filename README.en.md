@@ -22,13 +22,13 @@ app updates itself from the releases.
 
 | Platform | Packages | Status |
 |---|---|---|
-| Windows 10/11 x64 · ia32 · arm64 | portable `.zip` or `setup.exe` (NSIS) | portable x64 zip validated; others untested |
+| Windows 10/11 x64 · ia32 · arm64 | portable `.zip` or `setup.exe` (NSIS) | portable x64 zip validated (3.0.49); others untested |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | untested |
 
 Since 3.0.49, every release ships eight artifacts; 3.0.50 adds Ctrl+V bookmarking. Only
-the portable Windows x64 zip has been validated in real use: the `setup.exe`, the other
-Windows builds and Linux are produced by CI but have not been exercised — their file names
-carry `.untested` where applicable.
+the portable Windows x64 zip has been validated in real use (3.0.49): the `setup.exe`, the
+other Windows builds and Linux are produced by CI but have not been exercised — Linux
+artifacts carry `.untested` in their file names.
 
 macOS is no longer distributed: the x64 and arm64 DMGs are no longer built. Releases older
 than that removal still carry them, untested.
