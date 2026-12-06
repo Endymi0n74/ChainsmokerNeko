@@ -34,6 +34,11 @@
 
     // Bookmarks
     let isBookmarked=$state(false);
+    /** Keeps the star and context menu in sync when a bookmark is added or removed elsewhere. */
+    function refreshBookmarkState() {
+        if (!media) return;
+        isBookmarked = HakuNeko.BookmarkPlugin.IsBookmarked(media);
+    }
     /** Bookmark held back by the info dialog, waiting for the user to acknowledge it. */
     let websiteWindow = $state<WebsiteWindowRequest>();
 
@@ -108,12 +113,14 @@
 
     onMount(() => {
         HakuNeko.ItemflagManager.ContainerFlagsEventChannel.Subscribe(findMediaUnFlaggedContent);
+        HakuNeko.BookmarkPlugin.Entries.Subscribe(refreshBookmarkState);
     });
 
     onDestroy(() => {
         clearTimeout(delayedContentCheck);
         unFlaggedContentRequest++;
         HakuNeko.ItemflagManager.ContainerFlagsEventChannel.Unsubscribe(findMediaUnFlaggedContent);
+        HakuNeko.BookmarkPlugin.Entries.Unsubscribe(refreshBookmarkState);
         document.removeEventListener('contextmenu', outsideClickListener);
     });
 

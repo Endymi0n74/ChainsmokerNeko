@@ -44,6 +44,8 @@ const translations: VariantResource = {
   Frontend_Media_Select: 'Select a media',
   Frontend_Media_Selection: 'Media selection',
   Frontend_Media_PasteLink_NotFoundError: 'The provided link is not supported (a matching website was not found): {0}',
+  Frontend_Media_BookmarkPaste_Added: 'Added to bookmarks: {0}',
+  Frontend_Media_BookmarkPaste_Already: 'Already in bookmarks: {0}',
   Frontend_Item: 'Item',
   Frontend_Items: 'items',
   Frontend_Item_List: 'Item list',

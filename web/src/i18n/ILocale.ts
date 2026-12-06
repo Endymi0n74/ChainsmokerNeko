@@ -132,6 +132,8 @@ export enum FrontendResourceKey {
     Frontend_Media_Select = 'Frontend_Media_Select',
     Frontend_Media_Selection = 'Frontend_Media_Selection',
     Frontend_Media_PasteLink_NotFoundError = 'Frontend_Media_PasteLink_NotFoundError',
+    Frontend_Media_BookmarkPaste_Added = 'Frontend_Media_BookmarkPaste_Added',
+    Frontend_Media_BookmarkPaste_Already = 'Frontend_Media_BookmarkPaste_Already',
     Frontend_Item = 'Frontend_Item',
     Frontend_Items = 'Frontend_Items',
     Frontend_Item_List = 'Frontend_Item_List',

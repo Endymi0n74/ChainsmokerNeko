@@ -15,6 +15,7 @@
         ComboBoxItem,
     } from 'carbon-components-svelte/src/ComboBox/ComboBox.svelte';
     // Svelte
+    import { onMount } from 'svelte';
     import { fade } from 'svelte/transition';
     // UI: Components
     import Media from './Media.svelte';
@@ -22,7 +23,7 @@
     import WebsiteWindowNotice from './WebsiteWindowNotice.svelte';
     // UI : Stores
     import {Store as UI } from '../stores/Stores.svelte';
-    import { Settings } from '../stores/Settings.svelte';
+    import { GlobalSettings, Settings } from '../stores/Settings.svelte';
     // Hakuneko Engine
     import type {
         MediaContainer,
@@ -32,6 +33,7 @@
     import { Exception } from '../../../engine/Error';
     import { FrontendResourceKey as R } from '../../../i18n/ILocale';
     import { resizeBar } from '../lib/actions';
+    import { IsEditablePasteTarget, ParseClipboardURL } from '../lib/clipboard';
     import { OpenWebsiteWindowForURL, type WebsiteWindowRequest } from '../lib/websiteWindow';
     import type { MediaContainer2 } from '../Types';
     import { SetFuseCollection, SearchFuse } from '../../../engine/FuseSearch';
@@ -184,36 +186,84 @@
         return loadMedias(UI.selectedPlugin);
     }
 
-    document.addEventListener('media-paste-url', onMediaPasteURL);
+    /** What a pasted link should do once its media was resolved. */
+    type PasteMode = 'select' | 'bookmark';
+    interface PendingPaste {
+        link: string;
+        mode: PasteMode;
+    }
+
     /** Error of the last paste attempt: surfaced in the media list instead of the console only. */
     let pasteError = $state<{ name: string, message: string } | undefined>();
+    /** Confirmation of the last bookmark paste, shown above the media list. */
+    let pasteNotice = $state<{ kind: 'success' | 'info', message: string } | undefined>();
     /** `true` while a paste attempt is resolving its link (which may include a Cloudflare challenge window). */
     let isPasting = $state(false);
     /** Website window opened for a pasted link; set while the info dialog waits for the user. */
     let websiteWindow = $state<WebsiteWindowRequest>();
-    /** Pasted link held back until the website's challenge is validated. */
-    let pendingPasteLink: string = undefined;
+    /** Pasted link and action held back until the website's challenge is validated. */
+    let pendingPaste = $state<PendingPaste>();
+
+    /** Keeps the bookmark list current when a bookmark is added or removed anywhere. */
+    function onBookmarksChanged() {
+        if (currentPlugin?.IsSameAs(HakuNeko.BookmarkPlugin)) {
+            void loadMedias(HakuNeko.BookmarkPlugin);
+        }
+    }
+
+    onMount(() => {
+        document.addEventListener('media-paste-url', onMediaPasteURL);
+        document.addEventListener('paste', onBookmarkPaste);
+        HakuNeko.BookmarkPlugin.Entries.Subscribe(onBookmarksChanged);
+        return () => {
+            document.removeEventListener('media-paste-url', onMediaPasteURL);
+            document.removeEventListener('paste', onBookmarkPaste);
+            HakuNeko.BookmarkPlugin.Entries.Unsubscribe(onBookmarksChanged);
+        };
+    });
+
+    /** Ctrl+V outside a text field adds the copied manga link to the bookmarks. */
+    function onBookmarkPaste(event: ClipboardEvent) {
+        const target = event.target as Element | null;
+        if (event.defaultPrevented || isPasting || websiteWindow || IsEditablePasteTarget(event.target)
+            || target?.closest?.('.bx--modal')) {
+            return;
+        }
+        const text = event.clipboardData?.getData('text/plain') || event.clipboardData?.getData('text');
+        const link = ParseClipboardURL(text);
+        if (!link) {
+            return;
+        }
+        event.preventDefault();
+        void pasteClipboardLink(link.href, 'bookmark');
+    }
 
     async function onMediaPasteURL(_event: Event) {
-        if (isPasting) {
+        await pasteClipboardLink(undefined, 'select');
+    }
+
+    /** Reads or receives a link, opens the site window when required, then resolves the link. */
+    async function pasteClipboardLink(link: string | undefined, mode: PasteMode) {
+        if (isPasting || websiteWindow) {
             return;
         }
         // Taken before the clipboard read: the read is asynchronous, so two fast clicks would
         // otherwise both pass the guard and open two windows.
         isPasting = true;
         pasteError = undefined;
+        pasteNotice = undefined;
         try {
-            const link = new URL(await navigator.clipboard.readText()).href;
+            const target = new URL(link ?? await navigator.clipboard.readText()).href;
             // A site which only works through its window gets that window first: resolving the
             // link straight away hands it to the engine, which meets the site's challenge in its
             // own window and falls back on it. Same window and dialog as clicking a bookmark.
-            const request = await OpenWebsiteWindowForURL(link);
+            const request = await OpenWebsiteWindowForURL(target);
             if (request) {
-                pendingPasteLink = link;
+                pendingPaste = { link: target, mode };
                 websiteWindow = request;
                 return;
             }
-            await resolvePastedLink(link);
+            await resolvePastedLink(target, mode);
         } catch (error) {
             reportPasteError(error);
         } finally {
@@ -222,33 +272,53 @@
         }
     }
 
-    /** Resolves a pasted link into the media it designates and selects it. */
-    async function resolvePastedLink(link: string) {
+    /** Resolves a pasted link into its media, then selects it or adds it to the bookmarks. */
+    async function resolvePastedLink(link: string, mode: PasteMode) {
+        let media: MediaContainer<MediaChild>;
         for (const website of HakuNeko.PluginController.WebsitePlugins) {
-            const media = await website.TryGetEntry(link);
+            media = await website.TryGetEntry(link);
             if (media) {
-                UI.selectedItem= undefined;
-                mediaNameFilter = '';
-                if (!UI.selectedPlugin?.IsSameAs(media.Parent)) {
-                    disablePluginRefresh = true;
-                    UI.selectedPlugin = media.Parent;
-                }
-                if (!UI.selectedMedia?.IsSameAs(media)) {
-                    UI.selectedMedia = media;
-                    medias = [media];
-                    loadPlugin = Promise.resolve(media.Parent);
-                }
-                return;
+                break;
             }
         }
-        throw new Exception(R.Frontend_Media_PasteLink_NotFoundError, link);
+        if (!media) {
+            throw new Exception(R.Frontend_Media_PasteLink_NotFoundError, link);
+        }
+        if (mode === 'bookmark') {
+            const alreadyBookmarked = HakuNeko.BookmarkPlugin.IsBookmarked(media);
+            if (!alreadyBookmarked) {
+                // The website container erases its child type, but a resolved entry is the manga
+                // container expected by the bookmark plugin.
+                await HakuNeko.BookmarkPlugin.Add(media as unknown as MediaContainer<MediaContainer<MediaChild>>);
+            }
+            pasteNotice = {
+                kind: alreadyBookmarked ? 'info' : 'success',
+                message: alreadyBookmarked
+                    ? GlobalSettings.Locale.Frontend_Media_BookmarkPaste_Already(media.Title)
+                    : GlobalSettings.Locale.Frontend_Media_BookmarkPaste_Added(media.Title),
+            };
+            return;
+        }
+        UI.selectedItem= undefined;
+        mediaNameFilter = '';
+        if (!UI.selectedPlugin?.IsSameAs(media.Parent)) {
+            disablePluginRefresh = true;
+            UI.selectedPlugin = media.Parent;
+        }
+        if (!UI.selectedMedia?.IsSameAs(media)) {
+            UI.selectedMedia = media;
+            medias = [media];
+            loadPlugin = Promise.resolve(media.Parent);
+        }
     }
 
     /** Runs the resolution the dialog held back, with the list's progress feedback. */
-    async function validatePastedLink(link: string) {
+    async function validatePastedLink(pending: PendingPaste) {
         isPasting = true;
+        pasteError = undefined;
+        pasteNotice = undefined;
         try {
-            await resolvePastedLink(link);
+            await resolvePastedLink(pending.link, pending.mode);
         } catch (error) {
             reportPasteError(error);
         } finally {
@@ -320,7 +390,7 @@
             kind="ghost"
             tooltipPosition="right"
             tooltipAlignment="center"
-            iconDescription="Paste media link"
+            iconDescription="Paste media link (Ctrl+V adds to bookmarks)"
             disabled={isPasting}
             onclick={onMediaPasteURL}
         />
@@ -369,6 +439,16 @@
             <div class="loading center">
                 <div><Loading withOverlay={false} /></div>
                 <div>... resolving link</div>
+            </div>
+        {/if}
+        {#if pasteNotice}
+            <div class="notice">
+                <InlineNotification
+                    lowContrast
+                    kind={pasteNotice.kind}
+                    title={pasteNotice.message}
+                    on:close={() => (pasteNotice = undefined)}
+                />
             </div>
         {/if}
         {#if pasteError}
@@ -424,16 +504,16 @@
 <WebsiteWindowNotice
     request={websiteWindow}
     onvalidated={() => {
-        const link = pendingPasteLink;
+        const pending = pendingPaste;
         websiteWindow = undefined;
-        pendingPasteLink = undefined;
-        if (link) {
-            void validatePastedLink(link);
+        pendingPaste = undefined;
+        if (pending) {
+            void validatePastedLink(pending);
         }
     }}
     ondismiss={() => {
         websiteWindow = undefined;
-        pendingPasteLink = undefined;
+        pendingPaste = undefined;
     }}
 />
 
@@ -519,7 +599,11 @@
         height: 100%;
         padding-top: 0.3em;
     }
-    .error {
+    .error,
+    .notice {
+        position: sticky;
+        top: 0;
+        z-index: 2;
         padding: 0 1em 0 1em;
     }
     .resize {
