@@ -1,6 +1,12 @@
 import { TimeoutError } from 'puppeteer-core';
 import { FrontendFixture } from '../../../test/FrontendFixture';
 
+/** The subset of a website plugin the deterministic challenge-window test replaces. */
+interface ChallengeWebsiteStub {
+    Scraper: { ValidateMangaURL: (candidate: string) => boolean; RequiresVisibleBrowserWindow: boolean };
+    TryGetEntry: (candidate: string) => Promise<unknown>;
+}
+
 /**
  * A fixture providing specific functionality for testing the Classic front-end.
  */
@@ -101,6 +107,83 @@ export class TestFixture extends FrontendFixture {
         return this.#GetMangaElement(title, timeout)
             .then(div => div.$('button[role="bookmark"]'))
             .then(button => button.click());
+    }
+
+    /**
+     * Replaces the first website connector with a deterministic one which claims {@link url},
+     * requires a validation window and resolves to a bookmarkable entry titled {@link title}.
+     * The window itself is stubbed, so the test never touches the network or the real browser.
+     */
+    public async PrepareChallengeWebsite(url: string, title: string): Promise<void> {
+        const page = await super.GetPage();
+        await page.evaluate(({ url, title }) => {
+            const websites = HakuNeko.PluginController.WebsitePlugins as unknown as ChallengeWebsiteStub[];
+            const website = websites[0];
+            const index = websites.indexOf(website);
+            websites.splice(index, 1);
+            websites.unshift(website);
+            Object.defineProperty(website.Scraper, 'ValidateMangaURL', {
+                configurable: true,
+                value: (candidate: string) => candidate === url,
+            });
+            Object.defineProperty(website.Scraper, 'RequiresVisibleBrowserWindow', {
+                configurable: true,
+                value: true,
+            });
+            const resolutions: string[] = [];
+            (window as unknown as { __challengeResolutions: string[] }).__challengeResolutions = resolutions;
+            website.TryGetEntry = async (candidate: string) => {
+                resolutions.push(candidate);
+                return candidate !== url ? undefined : {
+                    Identifier: 'challenge-entry',
+                    Title: title,
+                    Parent: website,
+                };
+            };
+            const calls: string[] = [];
+            (window as unknown as { __challengeWindowCalls: string[] }).__challengeWindowCalls = calls;
+            Object.defineProperty(window, 'open', {
+                configurable: true,
+                value: (target: string) => {
+                    calls.push(target);
+                    return {
+                        closed: false,
+                        focus: () => undefined,
+                        opener: {},
+                        location: { href: target },
+                    };
+                },
+            });
+        }, { url, title });
+    }
+
+    /** Addresses the stubbed validation window was opened on during the current test. */
+    public async GetChallengeWindowCalls(): Promise<string[]> {
+        const page = await super.GetPage();
+        return page.evaluate(() =>
+            (window as unknown as { __challengeWindowCalls?: string[] }).__challengeWindowCalls ?? []
+        );
+    }
+
+    /** Links the challenge website was asked to resolve during the current test. */
+    public async GetChallengeResolutions(): Promise<string[]> {
+        const page = await super.GetPage();
+        return page.evaluate(() =>
+            (window as unknown as { __challengeResolutions?: string[] }).__challengeResolutions ?? []
+        );
+    }
+
+    /** Click "J'ai validé le défi" in the website window notice and wait for it to close. */
+    public async ValidateChallengeWindow(timeout = 5000): Promise<void> {
+        const page = await super.GetPage();
+        await page.waitForSelector('#website-window-notice', { timeout });
+        await page.evaluate(() => {
+            const modal = document.querySelector('#website-window-notice');
+            const validate = Array.from(modal?.querySelectorAll('button') ?? [])
+                .find(button => button.textContent?.includes("J'ai validé"));
+            (validate as HTMLElement | undefined)?.click();
+        });
+        await page.waitForSelector('#website-window-notice', { hidden: true, timeout });
     }
 
     /**

@@ -26,9 +26,10 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 - Test dédié du registre secondaire : **19/19** tests de fenêtre de site, dont recollage identique,
   fenêtre principale préservée, récupération exacte après rechargement et remplacement après fermeture.
-- Tests du collage : **12/12** helpers partagés ; e2e réels **Classic 8/8** et **FluentCore 7/7**
+- Tests du collage : **12/12** helpers partagés ; e2e réels **Classic 9/9** et **FluentCore 7/7**
   (Ctrl+V → favori, notification succès/info/erreur, doublon refusé, URL non supportée signalée,
-  champ de recherche natif, dialogue ignoré et collage hors du piège de focus d'une modale ouverte).
+  champ de recherche natif, dialogue ignoré, collage hors du piège de focus d'une modale ouverte et
+  parcours déterministe fenêtre de validation → validation → favori, sans réseau).
 - Unitaires web **2537 réussis** (5 ignorés, 1 todo), Electron **62/62** ;
   `npm run check --workspace=web`, `npm run check --workspace=app/electron` et `check:versions` verts.
 

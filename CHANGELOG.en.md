@@ -28,9 +28,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Dedicated secondary-registry test: **19/19** site-window tests, including repeated paste, primary
   window preservation, exact recovery after a reload and replacement after closing.
-- Clipboard tests: **12/12** shared helpers; real e2e **Classic 8/8** and **FluentCore 7/7**
+- Clipboard tests: **12/12** shared helpers; real e2e **Classic 9/9** and **FluentCore 7/7**
   (Ctrl+V → bookmark, success/info/error notification, rejected duplicate, reported unsupported URL,
-  native search-field paste, ignored dialog and paste outside the focus trap of an open modal).
+  native search-field paste, ignored dialog, paste outside the focus trap of an open modal and a
+  deterministic challenge window → validation → bookmark path, without network access).
 - Web unit **2537 passed** (5 skipped, 1 todo), Electron **62/62**;
   `npm run check --workspace=web`, `npm run check --workspace=app/electron` and `check:versions` green.
 

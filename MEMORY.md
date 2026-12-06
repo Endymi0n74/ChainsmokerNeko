@@ -15,9 +15,11 @@
 > la modale de validation. L'étoile et la liste Bookmarks sont réactives via `BookmarkPlugin.Entries` ;
 > un second Ctrl+V ne crée pas de doublon. Le reset e2e partagé attend désormais le moteur et le
 > shadow DOM FluentCore, resélectionne le frontend après la suppression de la base et ignore les
-> dialogues déjà fermés par l'application. E2E réels : **Classic 8/8**, **FluentCore 7/7** (favori,
+> dialogues déjà fermés par l'application. E2E réels : **Classic 9/9**, **FluentCore 7/7** (favori,
 > notification succès/info/erreur, doublon, URL non supportée, recherche native, dialogue ignoré,
-> collage hors du piège de focus d'une modale ouverte) ;
+> collage hors du piège de focus d'une modale ouverte, et parcours déterministe fenêtre de validation
+> → validation → favori : plugin de test sur `challenge.test` avec `window.open` bouchonné, aucun
+> réseau, favori absent avant le clic et présent après) ;
 > **12/12** helpers. Unitaires web 2537/2543, Electron 62/62, checks web/Electron et `check:versions`
 > verts. Version 3.0.50 dans les quatre manifests + entrées CHANGELOG FR/EN ; tag et release 3.0.49
 > inchangés. Aucun tag, push ni release effectué pour 3.0.50.

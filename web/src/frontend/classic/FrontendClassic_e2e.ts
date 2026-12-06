@@ -98,6 +98,39 @@ describe('Front-End (Classic)', { concurrent: false, timeout: 60_000 }, () => {
             expect(count).toBe(0);
         });
 
+        it('Should add a bookmark after validating a website challenge window with Ctrl+V', async () => {
+            await fixture.CloseStartupGuide();
+            const page = await fixture.GetPage();
+            const url = 'https://challenge.test/manga/deterministic/';
+            const title = 'Challenge Test Manga';
+            await fixture.PrepareChallengeWebsite(url, title);
+            await page.evaluate(link => navigator.clipboard.writeText(link), url);
+            await fixture.PressClipboardShortcut();
+            await page.waitForSelector('#website-window-notice', { timeout: 5000 });
+            expect(await fixture.GetChallengeWindowCalls()).toEqual([url]);
+            // The link is held back while the dialog waits: it may not even be resolved yet.
+            expect(await fixture.GetChallengeResolutions()).toEqual([]);
+            const before = await page.evaluate(() => window.HakuNeko.BookmarkPlugin.Entries.Value.length);
+            expect(before).toBe(0);
+            await fixture.ValidateChallengeWindow();
+            await page.waitForFunction(
+                expected => window.HakuNeko.BookmarkPlugin.Entries.Value.some(bookmark => bookmark.Title === expected),
+                { timeout: 5000 },
+                title,
+            );
+            expect(await fixture.GetChallengeResolutions()).toEqual([url]);
+            await page.waitForFunction(
+                expected => document.querySelector('#MediaList .notice')?.textContent?.includes(expected),
+                { timeout: 5000 },
+                `Added to bookmarks: ${title}`,
+            );
+            const count = await page.evaluate(
+                expected => window.HakuNeko.BookmarkPlugin.Entries.Value.filter(bookmark => bookmark.Title === expected).length,
+                title,
+            );
+            expect(count).toBe(1);
+        });
+
         it('Should keep Ctrl+V native in the manga search field', async () => {
             await fixture.CloseStartupGuide();
             const page = await fixture.GetPage();
