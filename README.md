@@ -25,7 +25,7 @@ La **3.0.50** est la dernière release publiée.
 | Windows 10/11 x64 · ia32 · arm64 | `.zip` portable ou `setup.exe` (NSIS) | zip portable x64 validé ; autres non testés |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | non testé |
 
-Depuis la 3.0.49, chaque release embarque huit artefacts ; la 3.0.50 ajoute l'ajout d'un
+Depuis la 3.0.49, chaque release embarque huit artefacts ; la 3.0.50 permet d'ajouter un
 favori par Ctrl+V. Seul le zip portable Windows x64 a été validé en usage réel : le
 `setup.exe`, les autres builds Windows et Linux sont produits par la CI mais n'ont pas
 été exercés — leur nom de fichier porte `.untested` quand c'est le cas.
