@@ -221,6 +221,44 @@ describe('OpenWebsiteWindowForURL', () => {
         expect(validated.focus).toHaveBeenCalledTimes(2);
     });
 
+    it('refocuses the same secondary window when the same pasted link is repeated', async () => {
+        const validated = windowOf();
+        const pasted = windowOf();
+        open.mockReturnValueOnce(validated).mockReturnValueOnce(pasted);
+        vi.stubGlobal('window', { open });
+        const website = websiteOf(true);
+        stubLookup(website);
+
+        await OpenWebsiteWindow(bookmarkOf(true, website));
+        const first = await OpenWebsiteWindowForURL(mangaURL);
+        const second = await OpenWebsiteWindowForURL(mangaURL);
+
+        expect(first).toEqual({ name: 'JapScan', url: mangaURL, reused: false, opened: true });
+        expect(second).toEqual({ name: 'JapScan', url: mangaURL, reused: true, opened: true });
+        expect(open).toHaveBeenCalledTimes(2);
+        expect(pasted.focus).toHaveBeenCalledTimes(2);
+        expect(validated.focus).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens a replacement when the secondary window was closed', async () => {
+        const validated = windowOf();
+        const firstPaste = windowOf();
+        const secondPaste = windowOf();
+        open.mockReturnValueOnce(validated).mockReturnValueOnce(firstPaste).mockReturnValueOnce(secondPaste);
+        vi.stubGlobal('window', { open });
+        const website = websiteOf(true);
+        stubLookup(website);
+
+        await OpenWebsiteWindow(bookmarkOf(true, website));
+        await OpenWebsiteWindowForURL(mangaURL);
+        (firstPaste as unknown as { closed: boolean }).closed = true;
+        const replacement = await OpenWebsiteWindowForURL(mangaURL);
+
+        expect(replacement.reused).toBe(false);
+        expect(open).toHaveBeenCalledTimes(3);
+        expect(secondPaste.focus).toHaveBeenCalledTimes(1);
+    });
+
     it('does not reload the window when the pasted link is already its page', async () => {
         const opened = windowOf();
         open.mockReturnValue(opened);

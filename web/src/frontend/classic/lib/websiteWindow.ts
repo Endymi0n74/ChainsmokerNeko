@@ -29,8 +29,15 @@ interface OpenedWindow {
 
 /** One visible window per website, so repeated clicks do not reload a validated page. */
 const websiteWindows = new Map<string, OpenedWindow>();
+/** Pasted-link windows which are not the site's own page, keyed by site and exact URL. */
+const secondaryWindows = new Map<string, OpenedWindow>();
 /** One in-flight open per website, so two fast clicks cannot both call `window.open`. */
 const pendingWindows = new Map<string, Promise<WebsiteWindowRequest>>();
+
+/** Identifies a secondary window independently of the site's validated primary window. */
+function SecondaryWindowKey(website: WebsiteWindowTarget, url: string): string {
+    return `${website.Identifier} :: ${url}`;
+}
 
 /**
  * Focuses a visible window of the website in the main process. This also recovers a window which
@@ -63,13 +70,39 @@ function FindOpenWindow(website: WebsiteWindowTarget): OpenedWindow | undefined 
     return opened;
 }
 
+/** Forgets a window whichever registry currently owns it. */
+function ForgetOpenWindow(website: WebsiteWindowTarget, opened: OpenedWindow): void {
+    if (websiteWindows.get(website.Identifier) === opened) {
+        websiteWindows.delete(website.Identifier);
+    }
+    for (const [key, candidate] of secondaryWindows) {
+        if (candidate === opened) {
+            secondaryWindows.delete(key);
+        }
+    }
+}
+
+/** The live secondary window registered for this site and exact URL, if any. */
+function FindSecondaryWindow(website: WebsiteWindowTarget, url: string): OpenedWindow | undefined {
+    const key = SecondaryWindowKey(website, url);
+    const opened = secondaryWindows.get(key);
+    if (!opened) {
+        return undefined;
+    }
+    if (opened.window.closed) {
+        secondaryWindows.delete(key);
+        return undefined;
+    }
+    return opened;
+}
+
 /** Focuses the renderer's handle and, when possible, the actual Electron window. */
 async function FocusOpenWindow(website: WebsiteWindowTarget, opened: OpenedWindow): Promise<boolean> {
     try {
         opened.window.focus();
     } catch {
         // The window disappeared between the `closed` check and the focus call.
-        websiteWindows.delete(website.Identifier);
+        ForgetOpenWindow(website, opened);
         return false;
     }
     await FocusWebsiteWindowInApplication(opened.url);
@@ -77,10 +110,10 @@ async function FocusOpenWindow(website: WebsiteWindowTarget, opened: OpenedWindo
 }
 
 /**
- * Opens a new window. `register` is `false` for a pasted link which must not replace the handle of
- * an already open (possibly validated) window.
+ * Opens a new window. A pasted link on another page is registered as a secondary window instead of
+ * replacing the handle of an already open (possibly validated) primary window.
  */
-function OpenNewWindow(website: WebsiteWindowTarget, url: string, register = true): WebsiteWindowRequest {
+function OpenNewWindow(website: WebsiteWindowTarget, url: string, registration: 'primary' | 'secondary' = 'primary'): WebsiteWindowRequest {
     let opened: Window | null = null;
     try {
         opened = window.open(url, '_blank');
@@ -90,8 +123,10 @@ function OpenNewWindow(website: WebsiteWindowTarget, url: string, register = tru
         try {
             opened.opener = null;
         } catch { /* cross-origin windows may refuse it; the handle is still usable */ }
-        if (register) {
+        if (registration === 'primary') {
             websiteWindows.set(website.Identifier, { window: opened, url });
+        } else {
+            secondaryWindows.set(SecondaryWindowKey(website, url), { window: opened, url });
         }
         try {
             opened.focus();
@@ -191,5 +226,12 @@ export async function OpenWebsiteWindowForURL(url: string): Promise<WebsiteWindo
         }
         return OpenNewWindow(website, url);
     }
-    return OpenNewWindow(website, url, !existing);
+    const secondary = FindSecondaryWindow(website, url);
+    if (secondary) {
+        if (await FocusOpenWindow(website, secondary)) {
+            return { name: website.Title, url, reused: true, opened: true };
+        }
+        return OpenNewWindow(website, url, existing ? 'secondary' : 'primary');
+    }
+    return OpenNewWindow(website, url, existing ? 'secondary' : 'primary');
 }
