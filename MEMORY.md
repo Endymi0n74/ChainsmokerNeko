@@ -1,6 +1,12 @@
 # Mémoire du projet — ChainsmokerNeko (fork Haruneko)
 
 > Fichier de contexte pour les sessions Freebuff. À lire en début de session.
+> Session 6 déc. 2026 (**PROJET ABOUTI — PAUSE**) : la 3.0.50 reste la seule release et le seul tag
+> (anciennes releases 3.0.31→3.0.49 et tous les tags historiques supprimés, localement et sur le
+> fork). Nettoyage local : `.tmp`, `app/electron/.tmp`, `app/electron/bundle`, builds web/nw/Electron
+> et docs supprimés ; `.user-data` (profil/cookies) et `node_modules` conservés. Les messages de
+> commit français de l'historique n'ont pas été réécrits : cela aurait changé les hashes et invalidé
+> le tag/release 3.0.50 ; les nouveaux commits sont en anglais.
 > Session 6 déc. 2026 (**3.0.50 PUBLIÉE**) : recoller exactement la même URL secondaire
 > refocalise désormais sa fenêtre. `websiteWindow.ts` mémorise les fenêtres secondaires par site et URL
 > (`secondaryWindows`), sans toucher au registre principal validé ; une fenêtre secondaire fermée est

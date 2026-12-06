@@ -12,6 +12,8 @@ La ligne produit **`3.0.x`** vit sur la branche `chainsmoker` ; `master` reste u
 pristine de l'amont. Les paquets Windows et Linux sont construits par la CI à chaque tag,
 et l'application installée se met à jour elle-même depuis les releases.
 
+> **Statut** : projet abouti, mis en pause. La dernière release est la **3.0.50**.
+
 🇫🇷 Français · 🇬🇧 [English](README.en.md)
 
 ## 📥 Télécharger
@@ -25,13 +27,12 @@ La **3.0.50** est la dernière release publiée.
 | Windows 10/11 x64 · ia32 · arm64 | `.zip` portable ou `setup.exe` (NSIS) | zip portable x64 validé (3.0.49) ; autres non testés |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | non testé |
 
-Depuis la 3.0.49, chaque release embarque huit artefacts ; la 3.0.50 permet d'ajouter un
-favori par Ctrl+V. Seul le zip portable Windows x64 a été validé en usage réel (3.0.49) :
+La 3.0.50 est la seule release publiée ; elle embarque huit artefacts et permet d'ajouter
+un favori par Ctrl+V. Seul le zip portable Windows x64 a été validé en usage réel (3.0.49) :
 le `setup.exe`, les autres builds Windows et Linux sont produits par la CI mais n'ont pas
 été exercés — les artefacts Linux portent `.untested` dans leur nom.
 
-macOS n'est plus distribué : les DMG x64 et arm64 ne sont plus construits. Les releases
-antérieures à ce retrait les contiennent encore, sans être testées.
+macOS n'est plus distribué : les DMG x64 et arm64 ne sont plus construits depuis la 3.0.49.
 
 ## 📸 Aperçu
 
