@@ -266,6 +266,7 @@ export enum FrontendResourceKey {
     Frontend_FluentCore_MediaTitleSelect_AddBookmarkButton_Description = 'Frontend_FluentCore_MediaTitleSelect_AddBookmarkButton_Description',
     Frontend_FluentCore_MediaTitleSelect_RemoveBookmarkButton_Description = 'Frontend_FluentCore_MediaTitleSelect_RemoveBookmarkButton_Description',
     Frontend_FluentCore_MediaTitleSelect_PasteClipboardButton_Description = 'Frontend_FluentCore_MediaTitleSelect_PasteClipboardButton_Description',
+    Frontend_FluentCore_MediaTitleSelect_DismissNoticeButton_Description = 'Frontend_FluentCore_MediaTitleSelect_DismissNoticeButton_Description',
     Frontend_FluentCore_MediaTitleSelect_SearchBox_Placeholder = 'Frontend_FluentCore_MediaTitleSelect_SearchBox_Placeholder',
 
     Frontend_FluentCore_MediaItemList_Heading = 'Frontend_FluentCore_MediaItemList_Heading',

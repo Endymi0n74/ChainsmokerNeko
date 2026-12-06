@@ -7,14 +7,20 @@
 > remplacée, et `ApplicationWindow::FocusWebsiteWindow(url, exact)` retrouve la fenêtre exacte après un
 > rechargement du renderer. Test dédié ajouté : 19/19 tests de fenêtre, dont recollage, préservation du
 > principal, récupération IPC exacte et remplacement. Ctrl+V hors champ de saisie ajoute maintenant
-> l'URL copiée aux favoris : `clipboard.ts` filtre les URL HTTP(S), `MediaSelect.svelte` ajoute sans
-> doublon, rafraîchit la vue Bookmarks et affiche une notification ; les champs de recherche gardent
-> le collage natif et les sites à fenêtre passent par la modale de validation. L'étoile et la liste
-> Bookmarks sont réactives via `BookmarkPlugin.Entries` ; un second Ctrl+V ne crée pas de doublon.
-> Tests e2e réels : Ctrl+V → favori, étoile, doublon, modale ignorée, URL non supportée et collage
-> natif dans la recherche ; 8/8 tests de helpers. Unitaires web 2533/2539, Electron 62/62, e2e
-> 860/860, checks web/Electron verts. Version 3.0.50 dans les quatre manifests + entrées CHANGELOG
-> FR/EN ; tag et release 3.0.49 inchangés. Aucun tag, push ni release effectué pour 3.0.50.
+> l'URL copiée aux favoris dans **Classic et FluentCore** : `Clipboard.ts` filtre les URL HTTP(S) et
+> détecte champs éditables/modales via `composedPath`, `MediaSelect.svelte` ajoute sans doublon,
+> rafraîchit la vue Bookmarks et affiche une notification ; `MediaTitleSelect.ts` fait de même dans
+> FluentCore avec une notification visuelle succès/info/erreur. Les champs de recherche gardent le
+> collage natif, les dialogues Fluent sont ignorés et, dans Classic, les sites à fenêtre passent par
+> la modale de validation. L'étoile et la liste Bookmarks sont réactives via `BookmarkPlugin.Entries` ;
+> un second Ctrl+V ne crée pas de doublon. Le reset e2e partagé attend désormais le moteur et le
+> shadow DOM FluentCore, resélectionne le frontend après la suppression de la base et ignore les
+> dialogues déjà fermés par l'application. E2E réels : **Classic 8/8**, **FluentCore 7/7** (favori,
+> notification succès/info/erreur, doublon, URL non supportée, recherche native, dialogue ignoré,
+> collage hors du piège de focus d'une modale ouverte) ;
+> **12/12** helpers. Unitaires web 2537/2543, Electron 62/62, checks web/Electron et `check:versions`
+> verts. Version 3.0.50 dans les quatre manifests + entrées CHANGELOG FR/EN ; tag et release 3.0.49
+> inchangés. Aucun tag, push ni release effectué pour 3.0.50.
 > Session 6 déc. 2026 (**3.0.49 publiée**) : release GitHub
 > https://github.com/Endymi0n74/ChainsmokerNeko/releases/tag/3.0.49, huit artefacts Windows/Linux
 > (macOS retiré), notes bilingues. Le workflow du tag a construit et publié les assets ; le zip

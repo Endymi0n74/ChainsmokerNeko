@@ -1,4 +1,4 @@
-import { FASTElement, html, css, observable, Observable, ref } from '@microsoft/fast-element';
+import { FASTElement, html, css, observable, Observable, ref, when } from '@microsoft/fast-element';
 import type { MediaContainer, MediaChild } from '../../../engine/providers/MediaPlugin';
 import type { BookmarkPlugin } from '../../../engine/providers/BookmarkPlugin';
 import type { Bookmark } from '../../../engine/providers/Bookmark';
@@ -6,6 +6,7 @@ import { Exception } from '../../../engine/Error';
 import { LocalizationProviderRegistration, type ILocalizationProvider } from '../services/LocalizationProvider';
 import { FrontendResourceKey as R } from '../../../i18n/ILocale';
 import type { SearchBox } from './SearchBox';
+import { IsEditablePasteTarget, IsModalPasteTarget, ParseClipboardURL } from '../../Clipboard';
 
 import IconSynchronize from '@vscode/codicons/src/icons/refresh.svg?raw'; // sync.svg
 import IconClipboard from '@fluentui/svg-icons/icons/clipboard_link_20_regular.svg?raw';
@@ -15,13 +16,14 @@ import IconClipboard from '@fluentui/svg-icons/icons/clipboard_link_20_regular.s
 //import IconBookmark from '@fluentui/svg-icons/icons/bookmark_20_regular.svg?raw';
 import IconAddBookmark from '@fluentui/svg-icons/icons/bookmark_off_20_regular.svg?raw';
 import IconRemoveBookmark from '@fluentui/svg-icons/icons/bookmark_20_filled.svg?raw';
+import IconDismiss from '@fluentui/svg-icons/icons/dismiss_20_regular.svg?raw';
 
 const styles = css`
 
     :host {
         display: grid;
         grid-template-columns: auto;
-        grid-template-rows: min-content minmax(0, 1fr);
+        grid-template-rows: min-content min-content minmax(0, 1fr);
     }
 
     #heading {
@@ -60,6 +62,7 @@ const styles = css`
     }
 
     #dropdown {
+        grid-row: 3;
         height: 100%;
         display: none;
     }
@@ -89,6 +92,50 @@ const styles = css`
     .hint {
         color: var(--colorNeutralForeground4);
     }
+
+    #notice {
+        grid-row: 2;
+        grid-column: 1;
+        display: grid;
+        grid-template-columns: max-content minmax(0, 1fr) max-content;
+        align-items: center;
+        gap: var(--spacingHorizontalS);
+        padding: var(--spacingHorizontalXS) var(--spacingHorizontalS);
+        border-left: 3px solid var(--colorNeutralStroke1);
+        background-color: var(--colorNeutralBackground1);
+    }
+
+    #notice.success {
+        border-left-color: var(--colorPaletteGreenForeground1);
+    }
+
+    #notice.info {
+        border-left-color: var(--colorPaletteBlueForeground2);
+    }
+
+    #notice.error {
+        border-left-color: var(--colorPaletteRedForeground1);
+    }
+
+    #notice-icon {
+        font-weight: bold;
+    }
+
+    #notice.success #notice-icon {
+        color: var(--colorPaletteGreenForeground1);
+    }
+
+    #notice.info #notice-icon {
+        color: var(--colorPaletteBlueForeground2);
+    }
+
+    #notice.error #notice-icon {
+        color: var(--colorPaletteRedForeground1);
+    }
+
+    #notice-message {
+        overflow-wrap: anywhere;
+    }
 `;
 
 const unstarred = html<MediaTitleSelect>`
@@ -97,6 +144,19 @@ const unstarred = html<MediaTitleSelect>`
 
 const starred = html<MediaTitleSelect>`
     <fluent-button icon-only id="remove-favorite-button" appearance="transparent" ?disabled=${model => !model.Selected} title="${model => model.Localization.Locale.Frontend_FluentCore_MediaTitleSelect_RemoveBookmarkButton_Description()}" :innerHTML=${() => IconRemoveBookmark} @click=${(model, ctx) => model.RemoveBookmark(ctx.event)}></fluent-button>
+`;
+
+interface PasteNotice {
+    kind: 'success' | 'info' | 'error';
+    message: string;
+}
+
+const noticeTemplate = html<MediaTitleSelect>`
+    <div id="notice" class="${model => model.notice?.kind}" role="${model => model.notice?.kind === 'error' ? 'alert' : 'status'}" aria-live="${model => model.notice?.kind === 'error' ? 'assertive' : 'polite'}">
+        <span id="notice-icon" aria-hidden="true">${model => model.notice?.kind === 'success' ? '✔' : model.notice?.kind === 'info' ? 'ℹ' : '⚠'}</span>
+        <span id="notice-message">${model => model.notice?.message}</span>
+        <fluent-button icon-only appearance="transparent" title="${model => model.Localization.Locale.Frontend_FluentCore_MediaTitleSelect_DismissNoticeButton_Description()}" :innerHTML=${() => IconDismiss} @click=${(model, ctx) => model.DismissNotice(ctx.event)}></fluent-button>
+    </div>
 `;
 
 // HACK: LazyScroll is a quick and dirty implementation, so the provided `ctx` is not correctly passed through
@@ -180,6 +240,7 @@ const template = html<MediaTitleSelect>`
             </fluent-button>
         </div>
     </div>
+    ${when(model => model.notice, noticeTemplate)}
     <div id="dropdown" ${ref('dropdown')}>
         <div id="searchcontrol">
             <fluent-searchbox id="searchbox" ${ref('searchbox')} placeholder="${model => model.Localization.Locale.Frontend_FluentCore_MediaTitleSelect_SearchBox_Placeholder()}" allowcase allowregex @predicate=${(model, ctx) => model.Match = (ctx.event as CustomEvent<(text: string) => boolean>).detail}></fluent-searchbox>
@@ -196,6 +257,7 @@ export class MediaTitleSelect extends FASTElement {
         super.connectedCallback();
         HakuNeko.BookmarkPlugin.Entries.Subscribe(this.BookmarksChanged);
         HakuNeko.PastedClipboardURL.Subscribe(this.PastedClipboardUrlChanged);
+        document.addEventListener('paste', this.OnPaste);
         this.FilterEntries();
     }
 
@@ -203,6 +265,7 @@ export class MediaTitleSelect extends FASTElement {
         super.disconnectedCallback();
         HakuNeko.BookmarkPlugin.Entries.Unsubscribe(this.BookmarksChanged);
         HakuNeko.PastedClipboardURL.Unsubscribe(this.PastedClipboardUrlChanged);
+        document.removeEventListener('paste', this.OnPaste);
     }
 
     readonly dropdown: HTMLDivElement;
@@ -238,6 +301,7 @@ export class MediaTitleSelect extends FASTElement {
     @observable bookmark = false;
     @observable scanning = false;
     @observable pasting = false;
+    @observable notice: PasteNotice;
 
     public async FilterEntries() {
         this.filtered = this.Container?.Entries?.Value.filter(entry => this.Match(entry.Title)) ?? [];
@@ -284,23 +348,91 @@ export class MediaTitleSelect extends FASTElement {
         this.bookmark = this.Selected && sender.IsBookmarked(this.Selected);
     }.bind(this);
 
+    private readonly OnPaste = function (this: MediaTitleSelect, event: ClipboardEvent) {
+        if (event.defaultPrevented || this.pasting) {
+            return;
+        }
+        // Shadow DOM retargets the event at its host, so the whole path is inspected: a pasted
+        // link must not be intercepted inside a text field or an open dialog.
+        const path = event.composedPath?.() ?? [ event.target ];
+        if (path.some(node => IsEditablePasteTarget(node) || IsModalPasteTarget(node))) {
+            return;
+        }
+        // An open settings dialog must block the shortcut even when the focus escaped its trap.
+        // The Fluent dialog delegates its open state to a native <dialog> in its own shadow root.
+        const root = this.getRootNode() as ParentNode;
+        const settings = root.querySelector?.('fluent-settings-dialog');
+        const dialog = settings?.shadowRoot?.querySelector('fluent-dialog');
+        if (dialog?.shadowRoot?.querySelector('dialog[open]')) {
+            return;
+        }
+        const text = event.clipboardData?.getData('text/plain') || event.clipboardData?.getData('text');
+        const link = ParseClipboardURL(text);
+        if (!link) {
+            return;
+        }
+        event.preventDefault();
+        void this.BookmarkFromClipboard(link.href);
+    }.bind(this);
+
+    private async ResolveMedia(link: string): Promise<MediaContainer<MediaChild>> {
+        for (const website of HakuNeko.PluginController.WebsitePlugins) {
+            const media = await website.TryGetEntry(link);
+            if (media) {
+                return media;
+            }
+        }
+        throw new Exception(R.Frontend_Media_PasteLink_NotFoundError, link);
+    }
+
+    private async BookmarkFromClipboard(link: string) {
+        this.pasting = true;
+        this.notice = undefined;
+        try {
+            const media = await this.ResolveMedia(link);
+            const bookmarked = HakuNeko.BookmarkPlugin.IsBookmarked(media);
+            if (!bookmarked) {
+                // The website container erases its child type, but a resolved entry is the manga
+                // container expected by the bookmark plugin.
+                await HakuNeko.BookmarkPlugin.Add(media as unknown as MediaContainer<MediaContainer<MediaChild>>);
+            }
+            this.notice = {
+                kind: bookmarked ? 'info' : 'success',
+                message: bookmarked
+                    ? this.Localization.Locale.Frontend_Media_BookmarkPaste_Already(media.Title)
+                    : this.Localization.Locale.Frontend_Media_BookmarkPaste_Added(media.Title),
+            };
+        } catch (error) {
+            this.notice = {
+                kind: 'error',
+                message: error instanceof Error ? error.message : String(error),
+            };
+        } finally {
+            this.pasting = false;
+        }
+    }
+
+    public DismissNotice(event: Event) {
+        event.stopPropagation();
+        this.notice = undefined;
+    }
+
     private PastedClipboardUrlChanged = async function (this: MediaTitleSelect, uri: URL) {
         try {
             this.pasting = true;
-            for (const website of HakuNeko.PluginController.WebsitePlugins) {
-                let media = await website.TryGetEntry(uri.href);
-                if (media) {
-                    media = HakuNeko.BookmarkPlugin.Entries.Value.find(entry => entry.IsSameAs(media)) ?? media;
-                    await media.Update();
-                    if (!this.Selected || !this.Selected.IsSameAs(media)) {
-                        this.Selected = media;
-                    }
-                    return;
-                }
+            this.notice = undefined;
+            let media = await this.ResolveMedia(uri.href);
+            media = HakuNeko.BookmarkPlugin.Entries.Value.find(entry => entry.IsSameAs(media)) ?? media;
+            await media.Update();
+            if (!this.Selected || !this.Selected.IsSameAs(media)) {
+                this.Selected = media;
             }
-            throw new Exception(R.Frontend_Media_PasteLink_NotFoundError, uri.href);
         } catch (error) {
             console.warn(error);
+            this.notice = {
+                kind: 'error',
+                message: error instanceof Error ? error.message : String(error),
+            };
         }
         finally {
             this.pasting = false;

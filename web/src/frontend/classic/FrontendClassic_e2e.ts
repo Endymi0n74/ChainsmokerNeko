@@ -54,8 +54,14 @@ describe('Front-End (Classic)', { concurrent: false, timeout: 60_000 }, () => {
             await fixture.SetMangaFilter('Apple');
             await fixture.BookmarkMangaFromClipboard('https://mangadex.org/title/a037e450-6537-4725-aa7b-189fb2586e09/', 'Apple Collection');
             await fixture.WaitForMangaBookmarked('Apple Collection');
-            await fixture.PressClipboardShortcut();
             const page = await fixture.GetPage();
+            // The bookmark entry appears before its persistence completes; wait for the first paste
+            // to be fully handled so the second shortcut is not ignored while it is still running.
+            await page.waitForFunction(
+                () => document.querySelector('#MediaList .notice')?.textContent?.includes('Added to bookmarks'),
+                { timeout: 5000 },
+            );
+            await fixture.PressClipboardShortcut();
             await page.waitForFunction(
                 () => document.querySelector('#MediaList .notice')?.textContent?.includes('Already in bookmarks'),
                 { timeout: 5000 },

@@ -8,10 +8,11 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 ### Ajouté
 
 - **Ajouter un favori avec Ctrl+V** : hors d'un champ de saisie, coller l'URL d'une œuvre reconnue
-  l'ajoute directement aux favoris, sans doublon et sans remplacer la sélection courante. L'étoile de
-  la ligne et la vue Bookmarks se mettent à jour immédiatement ; les sites qui exigent une fenêtre de
-  validation passent par la même modale. Dans un champ de saisie ou une modale ouverte, Ctrl+V conserve
-  son comportement natif et n'ajoute rien.
+  l'ajoute directement aux favoris, sans doublon et sans remplacer la sélection courante, dans les
+  interfaces Classic et FluentCore. Classic met à jour l'étoile et la vue Bookmarks ; FluentCore
+  affiche une notification de succès, d'information ou d'erreur et met à jour la liste des favoris.
+  Dans un champ de saisie ou une modale ouverte, Ctrl+V conserve son comportement natif et n'ajoute
+  rien. Dans Classic, les sites qui exigent une fenêtre de validation passent par la même modale.
 
 ### Corrigé
 
@@ -25,10 +26,10 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 - Test dédié du registre secondaire : **19/19** tests de fenêtre de site, dont recollage identique,
   fenêtre principale préservée, récupération exacte après rechargement et remplacement après fermeture.
-- Tests du collage : **8/8** helpers de presse-papiers ; e2e réel **Ctrl+V → favori** sur MangaDex,
-  étoile actualisée, doublon refusé, modale ignorée, URL non supportée signalée et collage natif
-  préservé dans la recherche.
-- Unitaires web **2533 réussis** (5 ignorés, 1 todo), Electron **62/62**, e2e **860/860** ;
+- Tests du collage : **12/12** helpers partagés ; e2e réels **Classic 8/8** et **FluentCore 7/7**
+  (Ctrl+V → favori, notification succès/info/erreur, doublon refusé, URL non supportée signalée,
+  champ de recherche natif, dialogue ignoré et collage hors du piège de focus d'une modale ouverte).
+- Unitaires web **2537 réussis** (5 ignorés, 1 todo), Electron **62/62** ;
   `npm run check --workspace=web`, `npm run check --workspace=app/electron` et `check:versions` verts.
 
 ## [3.0.49] - 2026-12-05

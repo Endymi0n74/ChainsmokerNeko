@@ -33,7 +33,7 @@
     import { Exception } from '../../../engine/Error';
     import { FrontendResourceKey as R } from '../../../i18n/ILocale';
     import { resizeBar } from '../lib/actions';
-    import { IsEditablePasteTarget, ParseClipboardURL } from '../lib/clipboard';
+    import { IsEditablePasteTarget, IsModalPasteTarget, ParseClipboardURL } from '../../Clipboard';
     import { OpenWebsiteWindowForURL, type WebsiteWindowRequest } from '../lib/websiteWindow';
     import type { MediaContainer2 } from '../Types';
     import { SetFuseCollection, SearchFuse } from '../../../engine/FuseSearch';
@@ -224,9 +224,8 @@
 
     /** Ctrl+V outside a text field adds the copied manga link to the bookmarks. */
     function onBookmarkPaste(event: ClipboardEvent) {
-        const target = event.target as Element | null;
         if (event.defaultPrevented || isPasting || websiteWindow || IsEditablePasteTarget(event.target)
-            || target?.closest?.('.bx--modal')) {
+            || IsModalPasteTarget(event.target)) {
             return;
         }
         const text = event.clipboardData?.getData('text/plain') || event.clipboardData?.getData('text');

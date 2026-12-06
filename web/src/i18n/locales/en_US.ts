@@ -171,7 +171,8 @@ const translations: VariantResource = {
   Frontend_FluentCore_MediaTitleSelect_BusyStatus_Description: 'Fetching the list of all available chapters/episodes,\ndepending on the number of required requests this may take a while',
   Frontend_FluentCore_MediaTitleSelect_AddBookmarkButton_Description: 'Add this title to the bookmark list',
   Frontend_FluentCore_MediaTitleSelect_RemoveBookmarkButton_Description: 'Remove this title from the bookmarks list',
-  Frontend_FluentCore_MediaTitleSelect_PasteClipboardButton_Description: 'Detect the title from the link currently copied in the clipboard',
+  Frontend_FluentCore_MediaTitleSelect_PasteClipboardButton_Description: 'Detect the title from the link currently copied in the clipboard (Ctrl+V adds it to the bookmarks)',
+  Frontend_FluentCore_MediaTitleSelect_DismissNoticeButton_Description: 'Dismiss this notification',
   Frontend_FluentCore_MediaTitleSelect_SearchBox_Placeholder: '',
   //
   Frontend_FluentCore_MediaItemList_Heading: 'Media Items',

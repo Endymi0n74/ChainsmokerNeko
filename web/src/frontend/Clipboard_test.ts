@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { IsEditablePasteTarget, ParseClipboardURL } from './clipboard';
+import { IsEditablePasteTarget, IsModalPasteTarget, ParseClipboardURL } from './Clipboard';
 
 describe('clipboard.ParseClipboardURL', () => {
 
@@ -42,5 +42,28 @@ describe('clipboard.IsEditablePasteTarget', () => {
         expect(IsEditablePasteTarget({ tagName: 'DIV', isContentEditable: false } as unknown as EventTarget)).toBe(false);
         expect(IsEditablePasteTarget({} as unknown as EventTarget)).toBe(false);
         expect(IsEditablePasteTarget(null)).toBe(false);
+    });
+});
+
+describe('clipboard.IsModalPasteTarget', () => {
+
+    it('Should recognize a Fluent dialog', () => {
+        expect(IsModalPasteTarget({ tagName: 'FLUENT-DIALOG' } as unknown as EventTarget)).toBe(true);
+    });
+
+    it('Should recognize a native dialog', () => {
+        expect(IsModalPasteTarget({ tagName: 'DIALOG' } as unknown as EventTarget)).toBe(true);
+    });
+
+    it('Should recognize an element nested in a modal', () => {
+        const closest = () => ({}) as Element;
+        expect(IsModalPasteTarget({ tagName: 'BUTTON', closest } as unknown as EventTarget)).toBe(true);
+    });
+
+    it('Should ignore ordinary elements and missing targets', () => {
+        const closest = () => null;
+        expect(IsModalPasteTarget({ tagName: 'BUTTON', closest } as unknown as EventTarget)).toBe(false);
+        expect(IsModalPasteTarget({ tagName: 'DIV' } as unknown as EventTarget)).toBe(false);
+        expect(IsModalPasteTarget(null)).toBe(false);
     });
 });

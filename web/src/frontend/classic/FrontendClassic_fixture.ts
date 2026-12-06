@@ -113,35 +113,6 @@ export class TestFixture extends FrontendFixture {
     }
 
     /**
-     * Press Ctrl+V (Cmd+V on macOS) after leaving any focused text field.
-     */
-    public async PressClipboardShortcut(blurActiveElement = true) {
-        const page = await super.GetPage();
-        if (blurActiveElement) {
-            await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
-        }
-        const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
-        await page.keyboard.down(modifier);
-        await page.keyboard.press('v');
-        await page.keyboard.up(modifier);
-    }
-
-    /**
-     * Copy the given manga {@link url} and press Ctrl+V (Cmd+V on macOS) to bookmark it.
-     * Waits until the bookmark with the expected {@link title} exists before returning.
-     */
-    public async BookmarkMangaFromClipboard(url: string, title: string, timeout = 15_000) {
-        const page = await super.GetPage();
-        await page.evaluate(link => navigator.clipboard.writeText(link), url);
-        await this.PressClipboardShortcut();
-        return page.waitForFunction(
-            expected => window.HakuNeko.BookmarkPlugin.Entries.Value.some(bookmark => bookmark.Title === expected),
-            { timeout },
-            title,
-        );
-    }
-
-    /**
      * Wait until the media row with the given {@link title} shows the filled bookmark star.
      */
     public async WaitForMangaBookmarked(title: string, timeout = 5000) {

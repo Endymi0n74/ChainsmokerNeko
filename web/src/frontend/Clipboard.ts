@@ -12,6 +12,26 @@ export function IsEditablePasteTarget(target: EventTarget | null): boolean {
 }
 
 /**
+ * Returns `true` when a paste must be ignored because it happens inside a dialog or modal.
+ * Shadow DOM events are retargeted at the document, so callers should check every node of
+ * `composedPath()` instead of only the retargeted event target.
+ */
+export function IsModalPasteTarget(target: EventTarget | null): boolean {
+    const element = target as { tagName?: string; closest?: (selector: string) => Element | null } | null;
+    if (!element) {
+        return false;
+    }
+    const tagName = element.tagName?.toLowerCase();
+    if (tagName === 'dialog' || tagName?.startsWith('fluent-dialog')) {
+        return true;
+    }
+    if (typeof element.closest === 'function') {
+        return element.closest('.bx--modal, [role="dialog"], dialog[open]') !== null;
+    }
+    return false;
+}
+
+/**
  * Parses the text carried by a paste event as an absolute HTTP(S) URL.
  * Other clipboard content (plain text, files, javascript: links) is not a bookmark link.
  */

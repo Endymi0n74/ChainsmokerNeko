@@ -10,9 +10,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **Add a bookmark with Ctrl+V**: outside a text field, pasting the URL of a supported work adds it
-  directly to the bookmarks, without duplicates and without replacing the current selection. The row
-  star and the Bookmarks view update immediately; sites requiring a challenge window use the same
-  validation modal. In a text field or an open modal, Ctrl+V keeps its native behavior and adds nothing.
+  directly to the bookmarks, without duplicates and without replacing the current selection, in both
+  the Classic and FluentCore interfaces. Classic updates the row star and the Bookmarks view;
+  FluentCore shows a success, information or error notification and updates the bookmark list. In a
+  text field or an open modal, Ctrl+V keeps its native behavior and adds nothing. In Classic, sites
+  requiring a challenge window use the same validation modal.
 
 ### Fixed
 
@@ -26,10 +28,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Dedicated secondary-registry test: **19/19** site-window tests, including repeated paste, primary
   window preservation, exact recovery after a reload and replacement after closing.
-- Clipboard tests: **8/8** clipboard helpers; real e2e **Ctrl+V → bookmark** on MangaDex,
-  updated star, rejected duplicate, ignored modal, reported unsupported URL and native paste preserved
-  in the search field.
-- Web unit **2533 passed** (5 skipped, 1 todo), Electron **62/62**, e2e **860/860**;
+- Clipboard tests: **12/12** shared helpers; real e2e **Classic 8/8** and **FluentCore 7/7**
+  (Ctrl+V → bookmark, success/info/error notification, rejected duplicate, reported unsupported URL,
+  native search-field paste, ignored dialog and paste outside the focus trap of an open modal).
+- Web unit **2537 passed** (5 skipped, 1 todo), Electron **62/62**;
   `npm run check --workspace=web`, `npm run check --workspace=app/electron` and `check:versions` green.
 
 ## [3.0.49] - 2026-12-05

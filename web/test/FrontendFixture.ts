@@ -20,6 +20,14 @@ export class FrontendFixture extends PuppeteerFixture {
      */
     public async Reset(frontend: string = 'classic'): Promise<void> {
         const page = await this.GetPage();
+        const engineReady = () => page.waitForFunction(() => {
+            try {
+                return typeof HakuNeko !== 'undefined' && !!HakuNeko.SettingsManager;
+            } catch {
+                return false;
+            }
+        }, { timeout: 5000 });
+        await engineReady();
         await page.evaluate(() => new Promise((resolve, reject) => {
             try {
                 const operation = indexedDB.deleteDatabase('HakuNeko');
@@ -29,15 +37,59 @@ export class FrontendFixture extends PuppeteerFixture {
                 reject(error);
             }
         }));
-        const dismiss = async (dialog: Dialog) => dialog.dismiss();
+        // The application may close the page's dialog on its own, in which case dismissing it again
+        // is reported as an unhandled error and pollutes the test run.
+        const dismiss = async (dialog: Dialog) => {
+            try {
+                await dialog.dismiss();
+            } catch {
+                // Already handled by the application.
+            }
+        };
         page.once('dialog', dismiss);
         try {
-            await this.UpdateSetting('*', 'frontend', frontend);
+            const current = await page.evaluate(() =>
+                HakuNeko.SettingsManager.OpenScope('*').Get('frontend').Value
+            );
+            if (current !== frontend) {
+                await this.UpdateSetting('*', 'frontend', frontend);
+                // Selecting another frontend makes the application reload its window; let that
+                // navigation settle before reloading again, otherwise both reloads race the test.
+                await this.Delay(1000);
+            }
         } finally {
             page.off('dialog', dismiss);
         }
         await page.reload();
-        await this.Delay(500);
+        await engineReady();
+        await page.waitForSelector('div#app > *', { timeout: 5000 });
+        if (frontend === 'fluent-core') {
+            const rendered = await page.evaluate(() => !!document.querySelector('fluent-app'));
+            if (!rendered) {
+                // Deleting the database also removed the persisted frontend choice, so this reload
+                // fell back to the default frontend. Select the requested one again and let the
+                // application reload; the choice is then stored in the fresh database.
+                page.once('dialog', dismiss);
+                try {
+                    await this.UpdateSetting('*', 'frontend', frontend);
+                    await this.Delay(1000);
+                } finally {
+                    page.off('dialog', dismiss);
+                }
+                await page.reload();
+                await engineReady();
+                await page.waitForSelector('div#app > *', { timeout: 5000 });
+            }
+            // FAST components render into shadow roots; wait until the main widgets are upgraded.
+            await page.waitForFunction(() => {
+                const app = document.querySelector('fluent-app') as HTMLElement | null;
+                const select = app?.shadowRoot?.querySelector('fluent-media-title-select') as HTMLElement | null;
+                return !!select?.shadowRoot?.querySelector('#heading');
+            }, { timeout: 5000 });
+        } else {
+            await page.waitForSelector('#Media', { timeout: 5000 });
+        }
+        await this.Delay(250);
     }
 
     public async WaitForSelectors(timeout: number, ... selectors: string[]) {
@@ -53,6 +105,35 @@ export class FrontendFixture extends PuppeteerFixture {
         await page.evaluate((scope, key, value) => {
             HakuNeko.SettingsManager.OpenScope(scope).Get(key).Value = value;
         }, scope, key, value);
+    }
+
+    /**
+     * Press Ctrl+V (Cmd+V on macOS) after leaving any focused text field.
+     */
+    public async PressClipboardShortcut(blurActiveElement = true) {
+        const page = await this.GetPage();
+        if (blurActiveElement) {
+            await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+        }
+        const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+        await page.keyboard.down(modifier);
+        await page.keyboard.press('v');
+        await page.keyboard.up(modifier);
+    }
+
+    /**
+     * Copy the given manga {@link url} and press Ctrl+V (Cmd+V on macOS) to bookmark it.
+     * Waits until the bookmark with the expected {@link title} exists before returning.
+     */
+    public async BookmarkMangaFromClipboard(url: string, title: string, timeout = 15_000) {
+        const page = await this.GetPage();
+        await page.evaluate(link => navigator.clipboard.writeText(link), url);
+        await this.PressClipboardShortcut();
+        return page.waitForFunction(
+            expected => window.HakuNeko.BookmarkPlugin.Entries.Value.some(bookmark => bookmark.Title === expected),
+            { timeout },
+            title,
+        );
     }
 
     /**
