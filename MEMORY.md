@@ -2,7 +2,7 @@
 
 > Fichier de contexte pour les sessions Freebuff. À lire en début de session.
 > Session 6 déc. 2026 (**PROJET ABOUTI — PAUSE**) : la 3.0.50 reste la seule release et le seul tag
-> (anciennes releases 3.0.31→3.0.49 et tous les tags historiques supprimés, localement et sur le
+> (sept anciennes releases 3.0.31→3.0.49 et tous les tags historiques supprimés, localement et sur le
 > fork). Nettoyage local : `.tmp`, `app/electron/.tmp`, `app/electron/bundle`, builds web/nw/Electron
 > et docs supprimés ; `.user-data` (profil/cookies) et `node_modules` conservés. Les messages de
 > commit français de l'historique n'ont pas été réécrits : cela aurait changé les hashes et invalidé
@@ -31,17 +31,17 @@
 > (Ctrl+V + release 3.0.50). Branche et tag poussés sur `fork/chainsmoker` (commit `2f161bfc2`) ;
 > release « ChainsmokerNeko 3.0.50 » publiée le 6 déc. à 08:00:38 Z :
 > https://github.com/Endymi0n74/ChainsmokerNeko/releases/tag/3.0.50, CI `47624598284` verte 4/4,
-> huit artefacts Windows/Linux, `latest` non brouillon ; la release 3.0.49 reste intacte. Bundle local
-> x64 3.0.50 construit avant publication (SHA-256 `e29e9d96…`) ; Ctrl+V dans l'UI packagée reste à
-> confirmer par l'utilisateur.
+> huit artefacts Windows/Linux, `latest` non brouillon ; les anciennes releases, dont la 3.0.49, ont
+> été supprimées lors de la clôture. Bundle local x64 3.0.50 construit puis supprimé au nettoyage
+> (SHA-256 `e29e9d96…`) ; Ctrl+V dans l'UI packagée reste à confirmer par l'utilisateur.
 > Session 6 déc. 2026 (**3.0.49 publiée**) : release GitHub
 > https://github.com/Endymi0n74/ChainsmokerNeko/releases/tag/3.0.49, huit artefacts Windows/Linux
 > (macOS retiré), notes bilingues. Le workflow du tag a construit et publié les assets ; le zip
 > portable x64 CI `ChainsmokerNeko-v3.0.49-win32-x64.zip` (145 507 865 octets, SHA-256
 > `f402f0fce247d175d1b533bb573af13177ffa408570f8f6946e0cae9d50c478a`) a été téléchargé, testé
 > avec 7-Zip, manifeste 3.0.49, exe `3.0.49.0`, notes EN présentes, aucune donnée utilisateur.
-> Le zip local validé par l'utilisateur (145 639 047 octets, SHA-256 `928eb614…`) reste dans
-> `app/electron/bundle/`. Commits de préparation : `3ef6699` build/e2e, `bb1baf8` UI,
+> Le zip local validé par l'utilisateur (145 639 047 octets, SHA-256 `928eb614…`) a été supprimé
+> avec les autres builds lors de la clôture ; la release 3.0.49 a aussi été retirée. Commits de préparation : `3ef6699` build/e2e, `bb1baf8` UI,
 > `83c39f7` release, `92cd17c` README ; tag `3.0.49`. Contrôles : web 2522/2528, Electron 60,
 > e2e 855, checks web/Electron et `check:versions` verts. Caches `.tmp`, `app/electron/.tmp`,
 > builds web/nw/docs et ancien bundle supprimés ; `app/electron/build/package.json` (suivi)
@@ -184,8 +184,8 @@ dans un shell **Electron** (Chromium 150, Node 26 local / 24 CI).
 
 - **Repo** : [Endymi0n74/ChainsmokerNeko](https://github.com/Endymi0n74/ChainsmokerNeko)
 - **Upstream** : `manga-download/haruneko`
-- **Version courante (fiche datée ; la ligne produit est plus récente, voir la note de session en tête)** : **3.0.8** (28 septembre 2026) — nouveau connecteur **KomaScans** (`komascans.com` : catalogue sitemaps, chapitres hybrides, pages RSC) + intitulés de chapitre localisés (`LocalizeChapterWord`, fr/es comme le site) ; limite connue documentée : hors anglais `pages[].url` est l'image anglaise (la traduction est un overlay SVG rendu par le site). Commits `2c0d2c48b` (connecteur), `07941b5bc` (bump), `100742064` (localisation), tag + release GitHub (Latest, 10 artefacts CI), CI verte ; KomaScans validé en réel (bookmarks / viewer / téléchargement). Versions antérieures : 3.0.7 (28 sept., stall JapScan) ; 3.0.6 (27 sept., boucle CrunchyScan) ; voir §12 addenda.
-- **Release courante (idem, historique)** : [ChainsmokerNeko 3.0.8](https://github.com/Endymi0n74/ChainsmokerNeko/releases/tag/3.0.8) — 10 artefacts CI à l'époque (3 zips + 3 NSIS Windows, AppImage, .deb, 2 DMG ; une release publie 8 fichiers depuis le retrait du job macOS), notes FR ; releases 3.0.0→3.0.3 retirées le 5 sept (SHA préservés dans SYNC.md §1)
+- **Version courante** : **3.0.50** (6 décembre 2026), seule release et seul tag restants ; projet abouti, mis en pause. L'historique des versions antérieures reste dans le CHANGELOG et Git.
+- **Release courante** : [ChainsmokerNeko 3.0.50](https://github.com/Endymi0n74/ChainsmokerNeko/releases/tag/3.0.50) — 8 artefacts (3 zips, 3 NSIS, AppImage, .deb), notes bilingues ; les releases antérieures ont été supprimées.
 
 ## 2. Chemins & remotes
 
@@ -245,7 +245,7 @@ app/electron/scripts/             → deploy-app.mjs, bundle-app-{zip,nsis,appim
 
 ## 7. CI/CD (`push-ci.yml`)
 
-Pipeline **5 jobs en cascade** à chaque push non-docs (paths-ignore : `*.md`, `docs/**`, `MEMORY.md`) — en pratique sur `chainsmoker` (jamais de push direct sur `master`, upstream vierge) ; PRs via `pull-request-ci.yml`:
+Pipeline **4 jobs en cascade** à chaque push non-docs (paths-ignore : `*.md`, `docs/**`, `MEMORY.md`) — en pratique sur `chainsmoker` (jamais de push direct sur `master`, upstream vierge) ; PRs via `pull-request-ci.yml`:
 
 | Job | Runner | Contenu |
 |-----|--------|---------|
@@ -310,8 +310,8 @@ cd haruneko/web && node ../node_modules/vue-tsc/bin/vue-tsc --noEmit
 
 - Electron 43.3.0 (Chromium 150), Node 26 local, CI Node 24
 - `.npmrc`: `engine-strict=true`, `package-lock.json` committé (`npm ci` en CI)
-- `app/electron/.tmp/` : builds de test, sondes, cache electron-zips (D:)
-- `app/electron/bundle/` : zips/NSIS/AppImage/deb de distribution (local = ère v3.0.2, voir §12 ; plus de DMG depuis le retrait du job macOS)
+- `app/electron/.tmp/` : supprimé lors de la clôture (builds de test, sondes, cache Electron).
+- `app/electron/bundle/` : supprimé lors de la clôture ; les artefacts 3.0.50 sont sur GitHub.
 - Env bundle : `MAKENSIS` (NSIS portable), `HAKUNEKO_ELECTRON_CACHE=D:\Codex\.electron-cache`
 - ⚠️ Windows quirks: `//` au lieu de `/` pour paths Git Bash, `taskkill //F //IM` pour tuer l'app
 - Lancement app : `node .tmp/launch-app.mjs` (détaché, profil `.user-data`, log `.tmp/electron-launch.log`)
