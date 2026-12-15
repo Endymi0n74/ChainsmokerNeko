@@ -5,6 +5,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.52] - 2026-12-15
+
+### Fixed
+
+- **Durable coexistence with Acronis**: the local server used `127.0.0.1:64210`, a port inside the
+  Windows dynamic range (49152–65535). Acronis (`mms_mini.exe`) reserves ephemeral ports there and
+  had taken 64210 after the update, forcing the application onto 64211. The preferred port is now
+  `39876`, below the dynamic range: the application keeps the same local origin on every start,
+  whether Acronis runs or not, and keeps the automatic fallback `39876–39891` then a system port
+  when that port is busy.
+
 ## [3.0.51] - 2026-12-15
 
 ### Fixed

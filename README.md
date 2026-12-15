@@ -12,7 +12,7 @@ La ligne produit **`3.0.x`** vit sur la branche `chainsmoker` ; `master` reste u
 pristine de l'amont. Les paquets Windows et Linux sont construits par la CI à chaque tag,
 et l'application installée se met à jour elle-même depuis les releases.
 
-> **Statut** : projet abouti, mis en pause. La dernière release est la **3.0.50**.
+> **Statut** : projet abouti, mis en pause. La dernière release est la **3.0.52**.
 
 🇫🇷 Français · 🇬🇧 [English](README.en.md)
 
@@ -20,17 +20,20 @@ et l'application installée se met à jour elle-même depuis les releases.
 
 👉 **[Dernière release](https://github.com/Endymi0n74/ChainsmokerNeko/releases/latest)**
 
-La **3.0.50** est la dernière release publiée.
+La **3.0.52** est la dernière release publiée.
 
 | Plateforme | Paquets | État |
 |---|---|---|
 | Windows 10/11 x64 · ia32 · arm64 | `.zip` portable ou `setup.exe` (NSIS) | zip portable x64 validé (3.0.49) ; autres non testés |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | non testé |
 
-La 3.0.50 est la seule release publiée ; elle embarque huit artefacts et permet d'ajouter
-un favori par Ctrl+V. Seul le zip portable Windows x64 a été validé en usage réel (3.0.49) :
-le `setup.exe`, les autres builds Windows et Linux sont produits par la CI mais n'ont pas
-été exercés — les artefacts Linux portent `.untested` dans leur nom.
+La 3.0.52 embarque huit artefacts et corrige le démarrage sous Windows : le serveur local
+utilise le port fixe `127.0.0.1:39876`, hors de la plage dynamique Windows, pour cohabiter
+avec les ports éphémères d'Acronis et garder une origine locale stable. Elle reprend l'ajout
+de favori par Ctrl+V de la 3.0.50. Seul le zip portable Windows x64 a été validé en usage
+réel (3.0.52, auparavant 3.0.49) : le `setup.exe`, les autres builds Windows et Linux sont
+produits par la CI mais n'ont pas été exercés — les artefacts Linux portent `.untested`
+dans leur nom.
 
 macOS n'est plus distribué : les DMG x64 et arm64 ne sont plus construits depuis la 3.0.49.
 
@@ -63,6 +66,9 @@ macOS n'est plus distribué : les DMG x64 et arm64 ne sont plus construits depui
   MangaFire / Comix.
 - **Téléchargements** : exports PDF / CBZ / omnibus, timeouts de téléchargement
   (stall 15 s, watchdog de tâche), progression affichée dès le démarrage d'une tâche.
+- **Démarrage fiable sous Windows** : le serveur local écoute sur le port fixe
+  `127.0.0.1:39876`, hors de la plage dynamique Windows, pour éviter les conflits avec les
+  ports éphémères d'Acronis et garder une origine locale stable d'un lancement à l'autre.
 - **Releases bilingues** : `CHANGELOG.md` / `CHANGELOG.en.md`, versions alignées
   dans les quatre manifests (dont le manifeste Electron généré) et vérifiées par la CI.
 

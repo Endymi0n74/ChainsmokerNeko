@@ -1200,3 +1200,9 @@ fork maintient). Une fusion naïve casse le build. Politique appliquée lors du 
 - **Correctif** : `startLocalServer` considère `EACCES` comme un port occupé, journalise `[LocalServer] port … unavailable (EACCES), trying next` et passe au port suivant (64210–64225, puis port système).
 - **Note** : le repli change l'origine (`http://127.0.0.1:<port>`) ; retrouver le port 64210 exige de libérer le port (fermer le programme qui le tient). Aucune donnée utilisateur n'existait dans le profil Roaming créé pendant l'échec.
 - **Vérifié** : tsc Electron 0, check:versions 3.0.51, build web + Electron, lancement réel du build avec le port 64210 occupé → serveur sur 64211 et fenêtre ouverte.
+
+## Addendum 47 — 15 décembre 2026 : 3.0.52 (port local hors plage dynamique Windows)
+
+- **Constat après redémarrage du service Acronis** : `mms_mini.exe` ne tient pas un port fixe, il réserve des ports éphémères dans la plage dynamique Windows (49152–65535) : au boot il avait 64199–64212 dont 64210, après `Start-Service mmsminisrv` il a pris 60877–61000 et 58091. Le port 64210 n'est donc pas réservé à Acronis : n'importe quel processus éphémère peut le prendre à un boot. Le repli 64211 de 3.0.51 changeait l'origine selon le boot.
+- **Correctif 3.0.52** : `LocalServerPort = 39876` dans `app/electron/src/Main.ts`, sous la plage dynamique, avec le même repli automatique `39876–39891` puis port système. Origine stable `http://127.0.0.1:39876` quel que soit l'état d'Acronis.
+- **Vérifié** : `mmsminisrv` Running/Automatic et `mms_mini.exe` actif pendant le lancement de 3.0.52 ; le serveur écoute sur `127.0.0.1:39876`, `HTTP 200`, renderer armé dans `diagnostics.log`, aucune erreur de bind.

@@ -3,6 +3,17 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.52] - 2026-12-15
+
+### Corrigé
+
+- **Cohabitation durable avec Acronis** : le serveur local utilisait `127.0.0.1:64210`, un port
+  situé dans la plage dynamique Windows (49152–65535). Acronis (`mms_mini.exe`) y réserve des ports
+  éphémères et avait pris 64210 après la mise à jour, obligeant l'application à basculer sur 64211.
+  Le port préféré devient `39876`, sous la plage dynamique : l'application garde la même origine
+  locale à chaque démarrage, qu'Acronis tourne ou non, et conserve le repli automatique
+  `39876–39891` puis port système si ce port est occupé.
+
 ## [3.0.51] - 2026-12-15
 
 ### Corrigé

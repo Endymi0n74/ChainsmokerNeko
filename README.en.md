@@ -12,7 +12,7 @@ The **`3.0.x`** product line lives on the `chainsmoker` branch; `master` stays a
 mirror of upstream. CI builds the Windows and Linux bundles on every tag, and an installed
 app updates itself from the releases.
 
-> **Status**: feature-complete and paused. The latest release is **3.0.50**.
+> **Status**: feature-complete and paused. The latest release is **3.0.52**.
 
 🇫🇷 [Français](README.md) · 🇬🇧 English
 
@@ -20,17 +20,19 @@ app updates itself from the releases.
 
 👉 **[Latest release](https://github.com/Endymi0n74/ChainsmokerNeko/releases/latest)**
 
-**3.0.50** is the latest published release.
+**3.0.52** is the latest published release.
 
 | Platform | Packages | Status |
 |---|---|---|
 | Windows 10/11 x64 · ia32 · arm64 | portable `.zip` or `setup.exe` (NSIS) | portable x64 zip validated (3.0.49); others untested |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | untested |
 
-3.0.50 is the only published release; it ships eight artifacts and adds Ctrl+V
-bookmarking. Only the portable Windows x64 zip has been validated in real use (3.0.49):
-the `setup.exe`, the other Windows builds and Linux are produced by CI but have not been
-exercised — Linux artifacts carry `.untested` in their file names.
+3.0.52 ships eight artifacts and fixes Windows startup: the local server now uses the
+fixed port `127.0.0.1:39876`, below the Windows dynamic port range, so it coexists with
+Acronis ephemeral ports and keeps a stable local origin. It carries the Ctrl+V bookmarking
+added in 3.0.50. Only the portable Windows x64 zip has been validated in real use (3.0.52,
+formerly 3.0.49): the `setup.exe`, the other Windows builds and Linux are produced by CI
+but have not been exercised — Linux artifacts carry `.untested` in their file names.
 
 macOS is no longer distributed: the x64 and arm64 DMGs have not been built since 3.0.49.
 
@@ -62,6 +64,9 @@ macOS is no longer distributed: the x64 and arm64 DMGs have not been built since
   MangaFire / Comix.
 - **Downloads**: PDF / CBZ / omnibus exports, download timeouts (15 s stall, task
   watchdog), progress shown as soon as a task starts.
+- **Reliable Windows startup**: the local server listens on the fixed port `127.0.0.1:39876`,
+  below the Windows dynamic range, to avoid conflicts with Acronis ephemeral ports and keep
+  the local origin stable across launches.
 - **Bilingual releases**: `CHANGELOG.md` / `CHANGELOG.en.md`, versions kept aligned
   across the four manifests (including the generated Electron manifest) and enforced by CI.
 

@@ -116,7 +116,10 @@ function UpdatePermissions(session: Electron.Session, appURI: URL) {
 // IndexedDB/localStorage/cookies (settings, bookmarks, cf_clearance) between runs.
 // Bind to a stable port so the origin http://127.0.0.1:<port> persists across launches,
 // with a small fallback range in case the preferred port is already taken.
-const LocalServerPort = 64210;
+// The preferred port lives below the Windows dynamic port range (49152-65535) on purpose:
+// Acronis mms_mini.exe binds ephemeral ports there (it took 64210 on this machine after a
+// Windows update), so a port inside that range can become EACCES from one boot to the next.
+const LocalServerPort = 39876;
 const LocalServerPortRange = 16;
 
 async function startLocalServer(webRoot: string): Promise<string> {
