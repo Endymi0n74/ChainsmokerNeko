@@ -189,9 +189,14 @@ async function startLocalServer(webRoot: string): Promise<string> {
             console.log(`[LocalServer] ${webRoot} → ${url}`);
             return url;
         } catch (error) {
-            if (attempt >= LocalServerPortRange || (error as NodeJS.ErrnoException).code !== 'EADDRINUSE') {
+            // Windows reports EACCES (not EADDRINUSE) when another process already bound the port on
+            // 0.0.0.0 or reserved it: treat it as a busy port and try the next one instead of aborting.
+            const code = (error as NodeJS.ErrnoException).code;
+            const busy = code === 'EADDRINUSE' || code === 'EACCES';
+            if (attempt >= LocalServerPortRange || !busy) {
                 throw error;
             }
+            console.warn(`[LocalServer] port ${port} unavailable (${code}), trying next`);
         }
     }
     throw new Error('unable to start local server');

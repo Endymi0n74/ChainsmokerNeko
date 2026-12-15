@@ -5,6 +5,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.51] - 2026-12-15
+
+### Fixed
+
+- **Startup blocked when port 64210 is busy**: on Windows, binding the local server to
+  `127.0.0.1:64210` fails with `EACCES` (not `EADDRINUSE`) when another program already bound the
+  port on `0.0.0.0` or reserved it. Startup stopped before the window opened. The server now tries
+  the next port in the 64210–64225 range, then a free port assigned by the system.
+
 ## [3.0.50] - 2026-12-06
 
 ### Added

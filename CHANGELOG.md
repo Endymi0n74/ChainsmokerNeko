@@ -3,6 +3,16 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.51] - 2026-12-15
+
+### Corrigé
+
+- **Démarrage bloqué quand le port 64210 est occupé** : sous Windows, l'échec de liaison du serveur
+  local sur `127.0.0.1:64210` renvoie `EACCES` (et non `EADDRINUSE`) quand un autre programme a déjà
+  pris le port sur `0.0.0.0` ou l'a réservé. Le lancement s'arrêtait alors avant l'ouverture de la
+  fenêtre. Le serveur essaie désormais le port suivant de la plage 64210–64225, puis un port libre
+  attribué par le système.
+
 ## [3.0.50] - 2026-12-06
 
 ### Ajouté
