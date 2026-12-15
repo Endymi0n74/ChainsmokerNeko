@@ -1,6 +1,7 @@
-import { type StorageController, Store } from './StorageController';
+import { type StorageController, type Store } from './StorageController';
+import { StorageDatabaseName, StorageDatabaseVersion, StorageSchemaStores } from '../../../app/src/engine/StorageSchema';
 
-const DataBase = 'HakuNeko';
+const DataBase = StorageDatabaseName;
 
 const enum InternalStore {
     TemporaryData = 'TemporaryData',
@@ -8,30 +9,12 @@ const enum InternalStore {
 
 type UnitedStore = Store | InternalStore;
 
-const VersionUpgrades = [
-    // V0 => V1
-    function V1(db: IDBDatabase) {
-        db.createObjectStore(Store.Settings);
-    },
-    // V1 => V2
-    function V2(db: IDBDatabase) {
-        db.createObjectStore(Store.Bookmarks);
-    },
-    // V2 => V3
-    function V3(db: IDBDatabase) {
-        db.createObjectStore(Store.MediaLists);
-    },
-    // V3 => V4
-    function V4(db: IDBDatabase) {
-        db.createObjectStore(InternalStore.TemporaryData);
-    },
-    // V4 => V5
-    function V5(db: IDBDatabase) {
-        db.createObjectStore(Store.Itemflags);
-    },
-];
+// Each schema version adds the next store declared in the shared schema.
+const VersionUpgrades: Array<(db: IDBDatabase) => void> = StorageSchemaStores.map(store => db => {
+    db.createObjectStore(store);
+});
 
-const Version = VersionUpgrades.length;
+const Version = StorageDatabaseVersion;
 
 /**
  * A storage controller that uses the {@link indexedDB} and the {@link https://developer.mozilla.org/en-US/docs/Web/API/File_System_Access_API|File System Access API}.

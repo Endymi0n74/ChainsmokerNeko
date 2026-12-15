@@ -15,6 +15,7 @@ import { StripProductTokens } from './ipc/UserAgent';
 import { CloudFlareRenewal } from './ipc/CloudFlareRenewal';
 import { AppUpdate } from './ipc/AppUpdate';
 import Diagnostics from './ipc/Diagnostics';
+import { MigrateLegacyOriginStorage } from './ipc/OriginStorageMigration';
 import { AppendTrace, IsChallengeTrace } from './ipc/DiagnosticsTrace';
 import { RPCServer } from '../../src/rpc/Server';
 import { RemoteProcedureCallManager } from './ipc/RemoteProcedureCallManager';
@@ -116,10 +117,10 @@ function UpdatePermissions(session: Electron.Session, appURI: URL) {
 // IndexedDB/localStorage/cookies (settings, bookmarks, cf_clearance) between runs.
 // Bind to a stable port so the origin http://127.0.0.1:<port> persists across launches,
 // with a small fallback range in case the preferred port is already taken.
-// The preferred port lives below the Windows dynamic port range (49152-65535) on purpose:
-// Acronis mms_mini.exe binds ephemeral ports there (it took 64210 on this machine after a
-// Windows update), so a port inside that range can become EACCES from one boot to the next.
-const LocalServerPort = 39876;
+// 64211 is the preferred local port: it keeps the origin used when 3.0.51 fell back from
+// 64210, and the first-start migration copies the data saved under 64210. If 64211 is busy,
+// the next ports of the range are tried, then a system-assigned port remains the last resort.
+const LocalServerPort = 64211;
 const LocalServerPortRange = 16;
 
 async function startLocalServer(webRoot: string): Promise<string> {
@@ -221,13 +222,8 @@ async function OpenWindow(): Promise<void> {
         // Restore cf_clearance cookies persisted by the previous session so Cloudflare-
         // protected sites are already warm on the first listing after a restart.
         await CloudFlareSession.Install();
-        // Identify the running build in the persisted trace: a reported symptom can only be
-        // matched to a build when its version is written down (the UI shows it too, but only
-        // the log survives the session). Diagnostics must never break the boot.
-        void fs.appendFile(path.join(app.getPath('userData'), 'diagnostics.log'), `[${new Date().toISOString()}] [startup] ChainsmokerNeko ${app.getVersion()}\n`, 'utf-8').catch(() => undefined);
-        // Periodically re-validate the restored clearances in the background and
-        // silently re-warm the ones Cloudflare has revoked (no window flashes).
-        CloudFlareRenewal.Install();
+        // Keep the main window alive before the migration creates and destroys its hidden window:
+        // Electron quits when the last window closes, so the migration must never run with zero windows.
         const win = await CreateApplicationWindow();
 
         let rawUrl = argv.origin ?? manifest.url ?? 'about:blank';
@@ -239,6 +235,21 @@ async function OpenWindow(): Promise<void> {
         }
 
         const uri = new URL(rawUrl);
+        let migration: Awaited<ReturnType<typeof MigrateLegacyOriginStorage>> = undefined;
+        try {
+            migration = await MigrateLegacyOriginStorage(uri.origin);
+        } catch(error) {
+            console.warn('[OriginMigration] unexpected failure:', error);
+        }
+        // Identify the running build in the persisted trace: a reported symptom can only be
+        // matched to a build when its version is written down (the UI shows it too, but only
+        // the log survives the session). Diagnostics must never break the boot.
+        const startupTrace = `[${new Date().toISOString()}] [startup] ChainsmokerNeko ${app.getVersion()}\n`
+            + (migration ? `[${new Date().toISOString()}] [startup] origin migration ${migration.status}: ${migration.sources.join(', ')} -> ${migration.target} ${JSON.stringify(migration.summary)}\n` : '');
+        void fs.appendFile(path.join(app.getPath('userData'), 'diagnostics.log'), startupTrace, 'utf-8').catch(() => undefined);
+        // Periodically re-validate the restored clearances in the background and
+        // silently re-warm the ones Cloudflare has revoked (no window flashes).
+        CloudFlareRenewal.Install();
         UpdatePermissions(win.webContents.session, uri);
         const ipc = new IPC(win.webContents);
         const rpc = new RPCServer('/hakuneko', new RemoteProcedureCallContract(ipc, win.webContents));

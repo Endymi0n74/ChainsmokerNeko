@@ -5,6 +5,28 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.53] - 2026-12-15
+
+### Fixed
+
+- **Automatic migration of local data to the new origin**: IndexedDB and `localStorage` are scoped
+  per origin, including the port; changing the local port therefore hid existing bookmarks,
+  settings, media lists, flags and reading positions. On the first start on the new origin, the
+  application reads the old origins `http://127.0.0.1:64210` (up to 3.0.51) and
+  `http://127.0.0.1:39876` (3.0.52) in an internal window without binding their ports (it works
+  even when Acronis holds 64210). Data already on the new origin wins; for a missing record, the
+  newest source wins (3.0.52 before 3.0.51). Settings scopes are merged key by key and
+  `reading-position` entry by entry. The migration is remembered per target origin so it does
+  not run again. Data on the old origins is kept. The download folder must be selected again
+  once, because its permission is tied to the old origin.
+
+### Changed
+
+- **Preferred local port 64211**: the preferred local server port becomes `127.0.0.1:64211`
+  (instead of `39876`) to keep the local origin used by the 3.0.51 fallback. If 64211 is busy
+  at launch, the application tries the next ports 64211–64226 then a system port, without
+  startup failure; the local origin then changes for that launch.
+
 ## [3.0.52] - 2026-12-15
 
 ### Fixed

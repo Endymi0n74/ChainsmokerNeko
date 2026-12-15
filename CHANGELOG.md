@@ -3,6 +3,30 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.53] - 2026-12-15
+
+### Corrigé
+
+- **Migration automatique des données locales vers la nouvelle origine** : IndexedDB et
+  `localStorage` sont isolés par origine, port compris ; le changement de port local cachait
+  favoris, réglages, listes de lecture, flags et positions de lecture existants. Au premier
+  démarrage sur la nouvelle origine, l'application lit les anciennes origines
+  `http://127.0.0.1:64210` (jusqu'à la 3.0.51) et `http://127.0.0.1:39876` (3.0.52) dans une
+  fenêtre interne sans ouvrir leurs ports (elle fonctionne même si Acronis occupe 64210).
+  Les données déjà présentes sur la nouvelle origine gagnent ; pour un enregistrement absent,
+  la source la plus récente gagne (3.0.52 avant 3.0.51). Les scopes de réglages sont fusionnés
+  clé par clé et `reading-position` entrée par entrée. La migration est mémorisée par origine
+  cible pour ne pas être rejouée. Les données des anciennes origines sont conservées. Le
+  dossier de téléchargement doit être rechoisi une fois, car son autorisation est liée à
+  l'ancienne origine.
+
+### Modifié
+
+- **Port local préféré `64211`** : le port préféré du serveur local devient `127.0.0.1:64211`
+  (au lieu de `39876`) pour retrouver l'origine locale du repli de la 3.0.51. Si 64211 est
+  occupé au lancement, l'application essaie les ports suivants 64211–64226 puis un port
+  système, sans échec de démarrage ; l'origine locale change alors pour ce lancement.
+
 ## [3.0.52] - 2026-12-15
 
 ### Corrigé

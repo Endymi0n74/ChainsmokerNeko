@@ -6,6 +6,18 @@ The latest desktop client can be downloaded from the [GitHub Releases](https://g
 
 TBD
 
+## Local data after a port change
+
+Since version 3.0.53, ChainsmokerNeko automatically migrates bookmarks, settings, media lists,
+reading flags and reading positions from the former local origins `http://127.0.0.1:64210` (up to
+3.0.51) and `http://127.0.0.1:39876` (3.0.52) to the current local origin on the first start. Data
+already present on the current origin wins; for missing data, the newest origin wins. The previous
+data is kept in the Chromium profile (`%APPDATA%\ChainsmokerNeko\IndexedDB\http_127.0.0.1_64210.indexeddb.leveldb`
+and `http_127.0.0.1_39876.indexeddb.leveldb` on Windows). The download folder must be selected again
+once, because its file-system permission is tied to the old origin. If the automatic migration
+fails, the reason is written to `diagnostics.log` in the profile folder; an older build using port
+64210 can still open the original data and export bookmarks from the application.
+
 ## Windows (Portable)
 
 1. Download the latest portable ZIP archive matching your architecture (if unsure get the _Windows 64-Bit Portable_)
