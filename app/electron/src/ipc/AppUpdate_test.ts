@@ -2,15 +2,24 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { app } from 'electron';
+import { app, shell } from 'electron';
 import type { IPC } from './InterProcessCommunication';
-import { AppUpdate, CompareVersions, UPDATE_CHECK_INTERVAL_MS, type IUpdateInfo } from './AppUpdate';
+import { AppUpdate, CompareVersions, CreatePosixUpdateScript, CreateWindowsUpdateScript, EscapeWindowsBatch, QuotePosixArgument, QuoteWindowsArgument, UPDATE_CHECK_INTERVAL_MS, UpdateScriptPath, UpdateTempDirectory, type IUpdateInfo } from './AppUpdate';
 import { AppUpdate as Channels } from '../../../src/ipc/Channels';
+
+vi.mock('node:child_process', () => ({
+    execFile: vi.fn((_file: string, _args: string[], callback: (error: Error | null, stdout: string, stderr: string) => void) => callback(null, '', '')),
+}));
 
 vi.mock('electron', () => ({
     app: {
         getVersion: vi.fn(() => '0.1.10'),
         getAppPath: vi.fn(() => '/tmp/hakuneko-app'),
+        getPath: vi.fn(() => '/tmp/hakuneko-temp'),
+        quit: vi.fn(),
+    },
+    shell: {
+        openPath: vi.fn(async () => ''),
     },
 }));
 
@@ -36,11 +45,17 @@ class TestFixture {
 }
 
 let userDataDir: string;
+let tempRoot: string;
 
 beforeEach(async () => {
     userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hakuneko-appupdate-'));
+    tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'hakuneko-appupdate-temp-'));
     vi.mocked(app.getAppPath).mockReturnValue(userDataDir);
     vi.mocked(app.getVersion).mockReturnValue('0.1.10');
+    vi.mocked(app.getPath).mockReturnValue(tempRoot);
+    vi.mocked(app.quit).mockClear();
+    vi.mocked(shell.openPath).mockReset();
+    vi.mocked(shell.openPath).mockResolvedValue('');
     await fs.writeFile(path.join(userDataDir, 'package.json'), JSON.stringify({ repository: 'Endymi0n74/ChainsmokerNeko' }), 'utf-8');
 });
 
@@ -48,6 +63,7 @@ afterEach(async () => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
     await fs.rm(userDataDir, { recursive: true, force: true });
+    await fs.rm(tempRoot, { recursive: true, force: true });
 });
 
 describe('CompareVersions', () => {
@@ -66,6 +82,58 @@ describe('CompareVersions', () => {
     it('Should handle different segment counts', () => {
         expect(CompareVersions('2', '1.9.9')).toBeGreaterThan(0);
         expect(CompareVersions('2.0', '2.0.1')).toBeLessThan(0);
+    });
+});
+
+describe('Update scripts', () => {
+
+    it('Should keep the update script outside the directory it removes', () => {
+        const tempRoot = path.resolve('/tmp');
+        const tmpDir = UpdateTempDirectory(tempRoot, '2.0.0');
+        const windowsScript = UpdateScriptPath(tempRoot, '2.0.0', 'win32');
+        const posixScript = UpdateScriptPath(tempRoot, '2.0.0', 'linux');
+        expect(windowsScript).toBe(path.join(tempRoot, 'chainsmokerneko-update-2.0.0.bat'));
+        expect(posixScript).toBe(path.join(tempRoot, 'chainsmokerneko-update-2.0.0.sh'));
+        expect(path.relative(tmpDir, windowsScript).startsWith('..'), 'cmd.exe aborts a batch deleted with its directory').toBe(true);
+        expect(path.relative(tmpDir, posixScript).startsWith('..')).toBe(true);
+    });
+
+    it('Should remove the temp directory before restarting the application', () => {
+        const script = CreateWindowsUpdateScript('C:\\temp\\u\\extracted', 'D:\\app', 'C:\\temp\\u', 'D:\\app\\ChainsmokerNeko.exe', []);
+        const lines = script.split('\r\n');
+        const rmdir = lines.findIndex(line => line.startsWith('rmdir /S /Q'));
+        const start = lines.findIndex(line => line.startsWith('start ""'));
+        const selfDelete = lines.findIndex(line => line === '(goto) 2>nul & del "%~f0"');
+        expect(rmdir).toBeGreaterThan(-1);
+        expect(start).toBeGreaterThan(rmdir);
+        expect(selfDelete).toBeGreaterThan(start);
+        expect(lines[start]).toBe('start "" "D:\\app\\ChainsmokerNeko.exe"');
+        expect(script.endsWith('\r\n')).toBe(true);
+    });
+
+    it('Should pass the original arguments to the restarted instance', () => {
+        const script = CreateWindowsUpdateScript('C:\\tmp\\e', 'D:\\app', 'C:\\tmp\\u', 'D:\\app\\ChainsmokerNeko.exe', ['--user-data-dir=D:\\test profile', '--remote-debugging-port=9333']);
+        expect(script).toContain('start "" "D:\\app\\ChainsmokerNeko.exe" "--user-data-dir=D:\\test profile" --remote-debugging-port=9333\r\n');
+        const posix = CreatePosixUpdateScript('/tmp/e', '/app', '/tmp/u', '/app/ChainsmokerNeko', ['--origin=https://example.org']);
+        expect(posix).toContain('"/app/ChainsmokerNeko" \'--origin=https://example.org\' &\n');
+        expect(posix.endsWith('rm -- "$0"\n')).toBe(true);
+    });
+
+    it('Should quote arguments for the restarted command line', () => {
+        expect(QuoteWindowsArgument('--plain=1')).toBe('--plain=1');
+        expect(QuoteWindowsArgument('')).toBe('""');
+        expect(QuoteWindowsArgument('--user-data-dir=C:\\test profile')).toBe('"--user-data-dir=C:\\test profile"');
+        expect(QuoteWindowsArgument('a"b')).toBe('"a\\"b"');
+        expect(QuoteWindowsArgument('C:\\dir with space\\')).toBe('"C:\\dir with space\\\\"');
+        expect(QuotePosixArgument("it's")).toBe("'it'\\''s'");
+        expect(QuotePosixArgument('plain')).toBe("'plain'");
+    });
+
+    it('Should escape percent signs so cmd.exe does not expand variables', () => {
+        expect(EscapeWindowsBatch('100%TEMP%value')).toBe('100%%TEMP%%value');
+        const script = CreateWindowsUpdateScript('C:\\tmp\\100%\\e', 'D:\\app', 'C:\\tmp\\u', 'D:\\app\\Smoke%TEMP%.exe', ['--odd=100%TEMP%value', '--quoted=50% off']);
+        expect(script).toContain('xcopy /E /I /Y "C:\\tmp\\100%%\\e" "D:\\app"\r\n');
+        expect(script).toContain('start "" "D:\\app\\Smoke%%TEMP%%.exe" --odd=100%%TEMP%%value "--quoted=50%% off"\r\n');
     });
 });
 
@@ -221,5 +289,41 @@ describe('AppUpdate', () => {
             `https://github.com/Endymi0n74/ChainsmokerNeko/releases/download/2.0.0/ChainsmokerNeko-v2.0.0-${platform}.zip`,
             expect.anything(),
         );
+    });
+
+    it('Should write the restart script outside the removed temp directory and open it', async () => {
+        vi.useFakeTimers();
+        const version = '2.0.0';
+        const platform = { win32: 'win32-x64', darwin: 'darwin-x64' }[process.platform as string] ?? 'linux-x64';
+        const tmpDir = UpdateTempDirectory(tempRoot, version);
+        await fs.mkdir(path.join(tmpDir, 'extracted', `ChainsmokerNeko-v${version}-${platform}`), { recursive: true });
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) })));
+        const fixture = new TestFixture();
+        fixture.CreateTestee();
+
+        await expect(fixture.GetDownloadHandler()(version)).resolves.toBe('Updating... The app will restart automatically.');
+
+        const scriptPath = UpdateScriptPath(tempRoot, version);
+        expect(path.relative(tmpDir, scriptPath).startsWith('..'), 'the script must survive the removal of tmpDir').toBe(true);
+        const content = await fs.readFile(scriptPath, 'utf-8');
+        expect(content.length).toBeGreaterThan(0);
+        expect(shell.openPath).toHaveBeenCalledWith(scriptPath);
+        expect(app.quit).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(app.quit).toHaveBeenCalledTimes(1);
+    });
+
+    it('Should report an error when the restart script cannot be opened', async () => {
+        const version = '2.0.0';
+        const platform = { win32: 'win32-x64', darwin: 'darwin-x64' }[process.platform as string] ?? 'linux-x64';
+        const tmpDir = UpdateTempDirectory(tempRoot, version);
+        await fs.mkdir(path.join(tmpDir, 'extracted', `ChainsmokerNeko-v${version}-${platform}`), { recursive: true });
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) })));
+        vi.mocked(shell.openPath).mockResolvedValue('Access is denied');
+        const fixture = new TestFixture();
+        fixture.CreateTestee();
+
+        await expect(fixture.GetDownloadHandler()(version)).resolves.toBe('Error: Access is denied');
+        expect(app.quit).not.toHaveBeenCalled();
     });
 });

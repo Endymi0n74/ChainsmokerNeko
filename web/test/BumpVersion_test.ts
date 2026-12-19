@@ -21,12 +21,14 @@ class Sandbox {
         fs.mkdirSync(path.join(this.dir, 'web'), { recursive: true });
         fs.mkdirSync(path.join(this.dir, 'app', 'electron'), { recursive: true });
         fs.mkdirSync(path.join(this.dir, 'app', 'electron', 'build'), { recursive: true });
+        fs.mkdirSync(path.join(this.dir, 'app', 'rust', 'src-tauri'), { recursive: true });
         this.script = path.join(scriptsDir, 'bump-version.mjs');
         fs.copyFileSync(scriptSource, this.script);
         this.WriteManifest('package.json', '2.0.4');
         this.WriteManifest('web/package.json', '2.0.4');
         this.WriteManifest('app/electron/package.json', '2.0.4');
         this.WriteManifest('app/electron/build/package.json', '2.0.4');
+        this.WriteRustManifests('2.0.4');
         this.WriteChangelog([
             '# Changelog',
             '',
@@ -56,6 +58,25 @@ class Sandbox {
     public WriteManifest(relativePath: string, version: string): void {
         const content = '{\n    "version": "' + version + '",\n    "name": "test"\n}\n';
         fs.writeFileSync(path.join(this.dir, relativePath), content.replace(/\n/g, eol));
+    }
+
+    public WriteRustManifests(version: string): void {
+        fs.writeFileSync(
+            path.join(this.dir, 'app', 'rust', 'src-tauri', 'Cargo.toml'),
+            `[package]\nname = "chainsmokerneko-rust"\nversion = "${version}"\n\n[dependencies]\ntauri = { version = "2.13.1" }\n`,
+        );
+        fs.writeFileSync(
+            path.join(this.dir, 'app', 'rust', 'src-tauri', 'tauri.conf.json'),
+            `{\n    "productName": "ChainsmokerNeko Rust",\n    "version": "${version}"\n}\n`,
+        );
+        fs.writeFileSync(
+            path.join(this.dir, 'app', 'rust', 'src-tauri', 'Cargo.lock'),
+            `version = 4\n\n[[package]]\nname = "adler2"\nversion = "2.0.1"\n\n[[package]]\nname = "chainsmokerneko-rust"\nversion = "${version}"\n`,
+        );
+    }
+
+    public ReadRustManifest(name: string): string {
+        return fs.readFileSync(path.join(this.dir, 'app', 'rust', 'src-tauri', name), 'utf8');
     }
 
     public WriteChangelog(lines: string[]): void {
@@ -110,6 +131,12 @@ describe('bump-version.mjs', () => {
         expect(sandbox.ReadVersion('web/package.json')).toBe('2.0.5');
         expect(sandbox.ReadVersion('app/electron/package.json')).toBe('2.0.5');
         expect(sandbox.ReadVersion('app/electron/build/package.json')).toBe('2.0.5');
+        expect(sandbox.ReadRustManifest('Cargo.toml')).toContain('name = "chainsmokerneko-rust"\nversion = "2.0.5"');
+        expect(sandbox.ReadRustManifest('Cargo.toml')).toContain('tauri = { version = "2.13.1" }');
+        expect(sandbox.ReadRustManifest('tauri.conf.json')).toContain('"version": "2.0.5"');
+        const lockfile = sandbox.ReadRustManifest('Cargo.lock');
+        expect(lockfile).toContain('name = "chainsmokerneko-rust"\nversion = "2.0.5"');
+        expect(lockfile).toContain('name = "adler2"\nversion = "2.0.1"');
         const changelog = sandbox.ReadChangelog();
         expect(changelog).toContain('## [2.0.5] -');
         expect(changelog).toContain('### Ajouté');
@@ -133,6 +160,17 @@ describe('bump-version.mjs', () => {
         expect(sandbox.ReadVersion('package.json')).toBe('2.0.4');
         expect(sandbox.ReadVersion('web/package.json')).toBe('2.0.3');
         expect(sandbox.ReadVersion('app/electron/package.json')).toBe('2.0.4');
+        expect(sandbox.ReadChangelog()).not.toContain('## [2.0.5]');
+    });
+
+    it('Should refuse to bump when a Rust manifest is misaligned', () => {
+        const cargoToml = sandbox.ReadRustManifest('Cargo.toml').replace('version = "2.0.4"', 'version = "2.0.3"');
+        fs.writeFileSync(path.join(sandbox.dir, 'app', 'rust', 'src-tauri', 'Cargo.toml'), cargoToml);
+        const result = sandbox.Run([ '2.0.5' ]);
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain('Rust manifests are NOT aligned');
+        expect(sandbox.ReadVersion('package.json')).toBe('2.0.4');
+        expect(sandbox.ReadRustManifest('tauri.conf.json')).toContain('"version": "2.0.4"');
         expect(sandbox.ReadChangelog()).not.toContain('## [2.0.5]');
     });
 

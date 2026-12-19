@@ -25,12 +25,14 @@ Ce fichier ne contient que des règles invariantes. L'état du projet (version, 
 - Ne pousse jamais sur `master` : c'est l'upstream, qui doit rester vierge. La ligne produit est la branche `chainsmoker`. Une release se déclenche en poussant un tag `3.*` sur `chainsmoker`.
 
 ## 4. Versioning et release
-- Pour tout correctif fonctionnel : incrémente la version dans les trois manifests (`package.json`, `web/package.json`, `app/electron/package.json`) et ajoute une entrée au `CHANGELOG.md`.
+- Pour tout correctif fonctionnel : incrémente la version avec `scripts/bump-version.mjs` (les quatre `package.json` et les manifests Rust/Tauri) et ajoute une entrée au `CHANGELOG.md` et au `CHANGELOG.en.md`.
 - Ne touche pas au lockfile racine : il garde la version upstream.
 - Nom de release : « ChainsmokerNeko <version> », sans `v`, en français et en anglais.
-- Artefacts d'une release : 8 fichiers (3 zips, 3 installeurs NSIS, 1 AppImage, 1 `.deb`). Les
-  DMG macOS ne sont plus construits : le job `bundles-macos` a été retiré de
-  `.github/workflows/push-ci.yml` (`release` n'attend plus que Windows et Linux). Ne pas
+- Artefacts d'une release : 9 fichiers (3 zips Electron, 3 installeurs NSIS, 1 AppImage, 1 `.deb`,
+  1 zip portable Rust/Tauri Windows x64 `ChainsmokerNeko-Rust-v<version>-win32-x64.zip` construit
+  par le job `bundles-rust`). Les variantes Electron et Rust sont maintenues en parallèle pendant
+  quelques versions ; `release` attend Windows, Rust et Linux. Les DMG macOS ne sont plus
+  construits : le job `bundles-macos` a été retiré de `.github/workflows/push-ci.yml`. Ne pas
   réintroduire la promesse de DMG dans la documentation sans rétablir ce job ;
   `app/electron/scripts/deploy-app.mjs` reste inchangé.
 - Aucune donnée utilisateur (`userdata`) dans les bundles distribués.

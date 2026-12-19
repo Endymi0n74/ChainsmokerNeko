@@ -3,9 +3,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Bump the release version atomically across every versioned manifest and both
- * changelogs, so the manifests and the bundled release notes can never drift
- * apart (the CI guardrail becomes a safety net instead of the only defense).
+ * Bump the release version atomically across every versioned manifest (the four
+ * package.json files and the Rust/Tauri package manifests) and both changelogs, so
+ * the manifests and the bundled release notes can never drift apart (the CI
+ * guardrail becomes a safety net instead of the only defense).
  *
  * Usage:
  *   node scripts/bump-version.mjs 2.0.5
@@ -76,6 +77,41 @@ if(version === current) {
     process.exit(1);
 }
 
+// --- Validate the Rust/Tauri manifests before touching anything -------------
+
+const rustTargets = [
+    {
+        relativePath: 'app/rust/src-tauri/Cargo.toml',
+        pattern: /(\[package\][\s\S]*?\r?\nversion = ")([^"]+)(")/,
+    },
+    {
+        relativePath: 'app/rust/src-tauri/Cargo.lock',
+        pattern: /(name = "chainsmokerneko-rust"\r?\nversion = ")([^"]+)(")/,
+    },
+    {
+        relativePath: 'app/rust/src-tauri/tauri.conf.json',
+        pattern: /("version": ")([^"]+)(")/,
+    },
+].map(({ relativePath, pattern }) => {
+    const file = path.join(root, relativePath);
+    const raw = fs.readFileSync(file, 'utf8');
+    const match = raw.match(pattern);
+    if(!match) {
+        console.error(`Unexpected layout in ${relativePath}: version string not found.`);
+        process.exit(1);
+    }
+    return { relativePath, file, raw, pattern, version: match[2] };
+});
+
+const misalignedRust = rustTargets.filter(target => target.version !== current);
+if(misalignedRust.length > 0) {
+    console.error('Rust manifests are NOT aligned — bump refused. Current versions:');
+    for(const target of rustTargets) {
+        console.error(`- ${target.relativePath}: ${target.version}`);
+    }
+    process.exit(1);
+}
+
 for(const manifest of manifests) {
     if(manifest.raw.replace(`"version": "${current}"`, `"version": "${version}"`) === manifest.raw) {
         console.error(`Unexpected layout in ${manifest.manifestPath}: version string not found.`);
@@ -131,6 +167,9 @@ if(dryRun) {
     for(const manifest of manifests) {
         console.log(`[dry-run] ${manifest.manifestPath}: ${current} -> ${version}`);
     }
+    for(const target of rustTargets) {
+        console.log(`[dry-run] ${target.relativePath}: ${current} -> ${version}`);
+    }
     for(const changelog of changelogs) {
         console.log(`[dry-run] ${changelog.relativePath}: entry [${version}] - ${date} would be added.`);
     }
@@ -142,6 +181,11 @@ for(const manifest of manifests) {
     const updated = manifest.raw.replace(`"version": "${current}"`, `"version": "${version}"`);
     fs.writeFileSync(manifest.file, updated);
     console.log(`${manifest.manifestPath}: ${current} -> ${version}`);
+}
+for(const target of rustTargets) {
+    const updated = target.raw.replace(target.pattern, `$1${version}$3`);
+    fs.writeFileSync(target.file, updated);
+    console.log(`${target.relativePath}: ${current} -> ${version}`);
 }
 for(const changelog of changelogs) {
     fs.writeFileSync(changelog.file, changelog.updated);

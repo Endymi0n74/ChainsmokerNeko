@@ -1,6 +1,14 @@
-# Prototype local Rust / Tauri
+# Variante Rust / Tauri (Windows)
 
-Variante de validation Windows de ChainsmokerNeko (version 3.0.54, 19/12/2026). Elle remplace Electron par Tauri 2 et Rust et utilise la WebView2 déjà présente sous Windows. Le prototype n'est pas inclus dans les paquets publiés de la release.
+Variante Windows de ChainsmokerNeko (Tauri 2 + Rust + WebView2), publiée en parallèle des paquets Electron à partir de la 3.0.55 pendant quelques versions. Le front web est le même que celui d'Electron. La version courante est celle de `src-tauri/Cargo.toml` et de `package.json` (alignées par `check:versions`).
+
+## Télécharger et lancer
+
+- Release : `ChainsmokerNeko-Rust-v<version>-win32-x64.zip` (portable, Windows 10/11 x64), construit par le job CI `bundles-rust` (`app/rust/scripts/bundle-x64.mjs`).
+- Extraire le dossier, puis lancer `ChainsmokerNeko-Rust.exe` ; le dossier `web/` doit rester à côté de l'exécutable.
+- Données et profil WebView2 : `%APPDATA%\ChainsmokerNeko-Rust` (séparés d'Electron `%APPDATA%\ChainsmokerNeko` ; aucune migration du profil Electron).
+- Pas de mise à jour automatique : télécharger chaque nouvelle version depuis la release (`AppUpdate::Check` renvoie `null` et `AppUpdate::DownloadAndInstall` invite à télécharger la release).
+- Port local : `127.0.0.1:64211`, avec repli `64212` à `64226` puis port système si 64211 est occupé ; Electron et la variante Rust peuvent tourner en même temps.
 
 ## Périmètre validable
 
@@ -20,11 +28,12 @@ Validations exécutées sur des copies du profil réel ; le profil réel n'est p
 - MangaFire : 86/86 favoris affichent leurs chapitres (API v2, réponses chiffrées `x-enc: 1`) ; un titre déplacé est retrouvé par recherche ; un refus 403 JSON de l'API affiche une erreur explicite ; lecteur vérifié (22/22 images).
 - MangaFox : cookie `isAdult` posé par `cookieStore.set` et synchronisé avant la requête des chapitres ; fiches avec avertissement d'âge validées (`Fairy Tail: 100 Years Quest` 243/243) ; `Kuroshitsuji` nécessite l'URL `/manga/kuroshitsuji_1/` (l'ancienne `/manga/kuroshitsuji/` répond 404).
 - MangaDex (`Under Ninja`, 93 chapitres), MangaMoins (`Hunter X Hunter`, 40 chapitres, Turnstile validé), JapScan (Turnstile validé à la main, chapitres chargés, fenêtre de site `website-*` ouverte puis lecteur), Comix, MangaNova, MangaDrama, Shueisha, Seimanga : listes de chapitres chargées.
-- `run.ps1 -Test` : 27/27 tests.
+- `run.ps1 -Test` : tests Rust (serveur local, bridge IPC, Cloudflare, synchronisation des cookies, FetchProvider, chemins) verts ; 31/31 le 19 décembre 2026.
+- Zip portable 3.0.55 contrôlé localement : extrait dans `.tmp`, lancé sans variable `CHAINSMOKERNEKO_*` avec `APPDATA`/`LOCALAPPDATA`/`TEMP` redirigés ; le serveur sert le dossier `web/` voisin de l'exécutable, HTTP 200 sur 64211, profil créé dans `%APPDATA%\ChainsmokerNeko-Rust`, fenêtre et processus actifs, fermeture propre.
 
-## Ce que fait le prototype
+## Ce que fait la variante
 
-- Sert le front web existant (`web/build`) sur `http://127.0.0.1:64211`, avec repli sur `64212` à `64226` puis un port système.
+- Sert le front web existant (`web/` à côté de l'exécutable, ou `web/build` du dépôt en développement, ou `CHAINSMOKERNEKO_WEB_ROOT`) sur `http://127.0.0.1:64211`, avec repli sur `64212` à `64226` puis un port système.
 - Ouvre la fenêtre principale sans cadre, avec le splash et les contrôles réduire / agrandir / restaurer / fermer.
 - Intercepte les requêtes avec `WebResourceRequested` (réécriture des en-têtes, cookies, options de chargement) et évalue les scripts des fenêtres distantes par CDP `Runtime.evaluate` (`awaitPromise: true`, `returnByValue: true`).
 - Isole `--disable-web-security` dans l'environnement WebView2 de la fenêtre principale (`<profil>/webview2`), comme `webSecurity: false` dans Electron ; les fenêtres `remote-*` et `website-*` utilisent un second environnement (`<profil>/webview2-sites`) sans ce drapeau, pour que Cloudflare Turnstile puisse se valider.
@@ -36,45 +45,41 @@ Validations exécutées sur des copies du profil réel ; le profil réel n'est p
 - La synchronisation des cookies entre `webview2` et `webview2-sites` est périodique (environ 0,5 s) et ne partage pas les autres états du navigateur (localStorage, IndexedDB, cache).
 - `window.open` renvoie `null` dans la fenêtre principale (WebView2 impose le même environnement pour la fenêtre cible) ; le front confirme l'ouverture via `ApplicationWindow::FocusWebsiteWindow`.
 - Les en-têtes de réponse ne sont pas modifiés (pas de suppression de `Link` ni de nettoyage `Set-Cookie` partitionné comme dans Electron).
-- Pas de gestionnaire RPC pour l'extension, ni de mise à jour automatique (`AppUpdate::Check` renvoie `null`), ni d'import automatique de `cf_clearance` depuis Edge ou Chrome.
+- Pas de gestionnaire RPC pour l'extension, ni de mise à jour automatique, ni d'import automatique de `cf_clearance` depuis Edge ou Chrome.
 - Les événements de navigation des fenêtres distantes ne couvrent que la frame principale.
-- Pas de migration du profil Electron : le profil WebView2 est neuf.
-- Pas de paquet installable : lancement local uniquement. Le binaire utilise `web/build` du dépôt ou `CHAINSMOKERNEKO_WEB_ROOT`.
+- Pas de migration du profil Electron : le profil WebView2 est neuf (`%APPDATA%\ChainsmokerNeko-Rust`).
+- Uniquement le zip portable Windows x64 : pas d'installeur NSIS/MSI, pas d'autres architectures, pas d'autres systèmes.
 
-## Lancer la validation
+## Développement et tests
 
-Le script redirige Cargo, les fichiers temporaires et le profil WebView2 dans `.tmp`, à l'intérieur du dépôt. Sans variable préalable, il utilise le profil `.tmp/rust-profile`. Pour valider sur une copie sans toucher au profil réel, définir `CHAINSMOKERNEKO_RUST_PROFILE` avant l'appel (le script vérifie que le dossier existe) ; `CHAINSMOKERNEKO_WEB_ROOT` est respecté de la même façon.
+Le script `run.ps1` redirige Cargo, les fichiers temporaires et le profil WebView2 dans `.tmp`, à l'intérieur du dépôt. Sans variable préalable, il utilise le profil `.tmp/rust-profile`. Pour valider sur une copie sans toucher au profil réel, définir `CHAINSMOKERNEKO_RUST_PROFILE` avant l'appel (le script vérifie que le dossier existe) ; `CHAINSMOKERNEKO_WEB_ROOT` est respecté de la même façon.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File app/rust/run.ps1
 ```
 
-Exemple sur une copie du profil réel :
-
-```powershell
-$env:CHAINSMOKERNEKO_RUST_PROFILE = "D:\Codex\haruneko\.tmp\rust-profile-copie"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File app/rust/run.ps1 -Release
-```
-
-Compilation seule, build release, débogage WebView2 sur un port local :
+Compilation seule, build release, tests, débogage WebView2 sur un port local :
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File app/rust/run.ps1 -BuildOnly
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File app/rust/run.ps1 -Release -BuildOnly
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File app/rust/run.ps1 -Test
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File app/rust/run.ps1 -RemoteDebuggingPort 9333
 ```
 
 Le front doit être construit avant la compilation : `npm run build --workspace=web`.
 
-## Tests et binaires locaux
+Emballage du zip portable (même commande que la CI, après un build release) :
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File app/rust/run.ps1 -Test
+```bash
+node app/rust/scripts/bundle-x64.mjs --binary .tmp/rust-target/release/chainsmokerneko-rust.exe
 ```
 
-- Développement : `.tmp/rust-target/debug/chainsmokerneko-rust.exe`
-- Release : `.tmp/rust-target/release/chainsmokerneko-rust.exe`
-- Profil : `.tmp/rust-profile` (`webview2`, `webview2-sites`, `diagnostics.log`), ou copie via `CHAINSMOKERNEKO_RUST_PROFILE`
-- Cible Cargo : `.tmp/rust-target` ; cache Cargo : `.tmp/cargo-home`
+Par défaut, le script lit `app/rust/src-tauri/target/release/chainsmokerneko-rust.exe` (chemin de la CI), `web/build`, et écrit `app/rust/bundle/ChainsmokerNeko-Rust-v<version>-win32-x64.zip` ; options `--binary`, `--web`, `--output` et variable `CHAINSMOKERNEKO_RUST_BINARY`.
 
-Le prototype utilise le port `64211` s'il est libre. Si Electron tourne encore sur ce port, il bascule sur `64212`.
+## Résolution des chemins
+
+- Mode portable (`web/index.html` à côté de l'exécutable) : front dans `<exe>/web`, profil dans `%APPDATA%\ChainsmokerNeko-Rust` (Windows) ou `~/.local/share/chainsmokerneko-rust` (POSIX), avec repli `<exe>/profile`.
+- Mode développement (pas de dossier `web` à côté de l'exécutable) : front dans `<dépôt>/web/build`, profil dans `<dépôt>/.tmp/rust-profile`.
+- `CHAINSMOKERNEKO_WEB_ROOT` et `CHAINSMOKERNEKO_RUST_PROFILE` sont prioritaires dans tous les modes.
+- Binaires locaux : `.tmp/rust-target/debug/chainsmokerneko-rust.exe` et `.tmp/rust-target/release/chainsmokerneko-rust.exe` ; cible Cargo `.tmp/rust-target`, cache Cargo `.tmp/cargo-home`.

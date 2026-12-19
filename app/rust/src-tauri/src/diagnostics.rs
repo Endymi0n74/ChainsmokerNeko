@@ -24,7 +24,7 @@ pub fn log(message: &str) {
     let _guard = LOG_LOCK
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    eprintln!("[rust-prototype] {message}");
+    eprintln!("[rust] {message}");
     write_line(&format!("[rust] {message}"));
 }
 

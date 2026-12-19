@@ -84,7 +84,7 @@ pub fn create_main_window(
     let parsed = url.parse::<Url>().expect("URL locale valide");
     let app_handle = app.clone();
     WebviewWindowBuilder::new(app, "main", WebviewUrl::External(parsed))
-        .title(format!("ChainsmokerNeko {VERSION} (Rust prototype)"))
+        .title(format!("ChainsmokerNeko Rust v{VERSION}"))
         .inner_size(1280.0, 800.0)
         .center()
         .decorations(false)

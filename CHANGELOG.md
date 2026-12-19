@@ -3,6 +3,33 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.55] - 2026-12-19
+
+### Corrigé
+
+- **Redémarrage après la mise à jour intégrée** : le script de mise à jour Windows supprimait son
+  propre dossier temporaire, donc le fichier `.bat` en cours d'exécution, avant la commande de
+  relance ; `cmd.exe` s'arrêtait alors sur « Le chemin d'accès spécifié est introuvable » et
+  l'application mise à jour ne redémarrait pas. Le script est désormais écrit à la racine du
+  dossier temporaire, hors du dossier supprimé, puis relance l'application avec ses arguments
+  d'origine (par exemple `--user-data-dir`) avant de s'effacer. Le script POSIX suit la même règle.
+  Les pourcentages des chemins et des arguments sont échappés pour `cmd.exe` ; le script s'efface
+  sans erreur (`(goto) 2>nul & del "%~f0"`) et est créé de façon exclusive.
+- **À noter pour la 3.0.54 → 3.0.55** : cette mise à jour précise est lancée par l'ancien script
+  encore présent dans la 3.0.54 ; l'application ne se relance donc pas seule une fois et doit être
+  rouverte à la main. Les mises à jour suivantes redémarrent automatiquement.
+
+### Ajouté
+
+- **Variante Rust/Tauri publiée en parallèle (Windows x64)** : le job CI `bundles-rust` construit
+  la variante Tauri 2 + WebView2 et la release inclut désormais un zip portable
+  `ChainsmokerNeko-Rust-v3.0.55-win32-x64.zip` (exécutable `ChainsmokerNeko-Rust.exe`, dossier
+  `web/` à côté, `LISEZMOI.txt`) en plus des huit paquets Electron. L'exécutable autonome sert le
+  dossier `web/` voisin et range son profil dans `%APPDATA%\ChainsmokerNeko-Rust`, séparé
+  d'Electron, sans migration du profil Electron et sans mise à jour automatique (téléchargement
+  manuel à chaque version). Les deux variantes sont maintenues en parallèle pendant quelques
+  versions ; `bump-version.mjs` et `check:versions` couvrent aussi les manifests Rust.
+
 ## [3.0.54] - 2026-12-19
 
 ### Corrigé

@@ -22,11 +22,11 @@ fn main() {
     let aux_webview_data = paths::aux_webview_data_dir();
     let _ = fs::create_dir_all(&profile);
     if let Err(error) = fs::create_dir_all(&webview_data) {
-        eprintln!("[rust-prototype] impossible de creer le profil WebView2: {error}");
+        eprintln!("[rust] impossible de creer le profil WebView2: {error}");
         std::process::exit(1);
     }
     if let Err(error) = fs::create_dir_all(&aux_webview_data) {
-        eprintln!("[rust-prototype] impossible de creer le profil WebView2 auxiliaire: {error}");
+        eprintln!("[rust] impossible de creer le profil WebView2 auxiliaire: {error}");
         std::process::exit(1);
     }
     // Les dossiers et arguments WebView2 sont passes explicitement par fenetre (windows.rs).
@@ -38,7 +38,7 @@ fn main() {
     let web_root = paths::web_root();
     if !web_root.join("index.html").is_file() {
         diagnostics::log(&format!(
-            "[startup] web/build introuvable ({}). Lance d'abord: npm run build --workspace=web",
+            "[startup] dossier web introuvable ({}). Place le dossier web a cote de l'executable ou lance: npm run build --workspace=web",
             web_root.display()
         ));
         std::process::exit(1);
@@ -53,7 +53,7 @@ fn main() {
     };
 
     diagnostics::log(&format!(
-        "[startup] ChainsmokerNeko Rust prototype {VERSION} (WebView2/Tauri) url={url} profile={}",
+        "[startup] ChainsmokerNeko Rust {VERSION} (WebView2/Tauri) url={url} profile={}",
         profile.display()
     ));
 

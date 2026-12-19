@@ -78,7 +78,7 @@ pub async fn test_clearance(app: &AppHandle, host: &str) -> Result<String, Strin
                 .any(|cookie| cookie.name() == "cf_clearance" && !cookie.value().is_empty())
             {
                 Ok(format!(
-                    "cf_clearance present pour {domain}. Le test HTTP reel n'est pas encore branche dans le prototype Rust."
+                    "cf_clearance present pour {domain}. Le test HTTP reel n'est pas encore branche dans la version Rust."
                 ))
             } else {
                 Ok(format!(

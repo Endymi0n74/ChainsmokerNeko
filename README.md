@@ -10,9 +10,10 @@ application desktop de téléchargement de mangas, d'animes et de romans.
 
 La ligne produit **`3.0.x`** vit sur la branche `chainsmoker` ; `master` reste un miroir
 pristine de l'amont. Les paquets Windows et Linux sont construits par la CI à chaque tag,
-et l'application installée se met à jour elle-même depuis les releases.
+et l'application installée se met à jour elle-même depuis les releases. Depuis la 3.0.55, une
+variante Windows Rust/Tauri est publiée en parallèle des paquets Electron.
 
-> **Statut** : projet abouti, mis en pause. La dernière release est la **3.0.54**.
+> **Statut** : projet abouti, mis en pause. La dernière release est la **3.0.55**.
 
 🇫🇷 Français · 🇬🇧 [English](README.en.md)
 
@@ -20,23 +21,27 @@ et l'application installée se met à jour elle-même depuis les releases.
 
 👉 **[Dernière release](https://github.com/Endymi0n74/ChainsmokerNeko/releases/latest)**
 
-La **3.0.54** est la dernière release publiée.
+La **3.0.55** est la dernière release publiée.
 
 | Plateforme | Paquets | État |
 |---|---|---|
-| Windows 10/11 x64 · ia32 · arm64 | `.zip` portable ou `setup.exe` (NSIS) | zip portable x64 validé en usage réel (3.0.52) et contrôlé sur une copie du profil (3.0.54) ; autres non testés |
+| Windows 10/11 x64 · ia32 · arm64 | `.zip` portable ou `setup.exe` (NSIS) | zip portable x64 validé en usage réel (3.0.52) et contrôlé sur une copie du profil (3.0.54, 3.0.55) ; autres non testés |
+| Windows 10/11 x64 · variante Rust/Tauri | `ChainsmokerNeko-Rust-v3.0.55-win32-x64.zip` portable | variante publiée en parallèle ; zip contrôlé localement (profil séparé, sans migration ni mise à jour automatique) |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | non testé |
 
-La 3.0.54 embarque huit artefacts et corrige les connecteurs : MangaFire passe à l'API v2
-(catalogue, recherche, chapitres paginés, pages chiffrées) et affiche une erreur explicite
-quand l'API refuse la requête (HTTP 403 JSON) ; MangaFox pose le cookie `isAdult` avec
-`cookieStore.set` pour les œuvres classées adultes ; les fenêtres de site confirment leur
-ouverture auprès du processus principal quand le moteur ne renvoie pas de handle natif. Elle
-reprend la migration des données locales et le port préféré `127.0.0.1:64211` de la 3.0.53.
-Le zip portable Windows x64 a été contrôlé sur une copie du profil réel en 3.0.54 et validé
-en usage réel en 3.0.52 (auparavant 3.0.49) : le `setup.exe`, les autres builds Windows et
-Linux sont produits par la CI mais n'ont pas été exercés — les artefacts Linux portent
-`.untested` dans leur nom.
+La 3.0.55 embarque neuf artefacts : les huit paquets Electron habituels et un zip portable
+pour la variante Rust/Tauri (`ChainsmokerNeko-Rust-v3.0.55-win32-x64.zip`, Tauri 2 et WebView2,
+exécutable `ChainsmokerNeko-Rust.exe` avec le dossier `web/` à côté). Elle corrige le redémarrage
+après la mise à jour intégrée : le script Windows supprimait son propre fichier batch avant la
+relance, si bien que l'application ne redémarrait pas. Pour la mise à jour 3.0.54 → 3.0.55
+seulement, l'ancien script est encore utilisé : rouvre l'application une fois à la main ; les
+mises à jour suivantes redémarrent seules. La variante Rust garde un profil séparé
+(`%APPDATA%\ChainsmokerNeko-Rust`), ne migre pas les données Electron et n'a pas de mise à jour
+automatique : télécharge le zip à chaque version. Les deux variantes sont maintenues en
+parallèle pendant quelques versions. Le zip portable Electron x64 a été contrôlé sur une copie
+du profil réel en 3.0.54 et 3.0.55 et validé en usage réel en 3.0.52 (auparavant 3.0.49) :
+le `setup.exe`, les autres builds Windows et Linux sont produits par la CI mais n'ont pas été
+exercés — les artefacts Linux portent `.untested` dans leur nom.
 
 macOS n'est plus distribué : les DMG x64 et arm64 ne sont plus construits depuis la 3.0.49.
 
@@ -102,7 +107,7 @@ npm run bundle:x64   # bundle Windows x64 local
   (toute version publiée doit y être documentée dans les deux journaux).
 - [SYNC.md](SYNC.md) — politique de branches et procédure de fusion amont.
 - [ROADMAP.md](ROADMAP.md) — périmètre et vision.
-- [app/rust/README.md](app/rust/README.md) — prototype local Rust/Tauri (validation sous Windows).
+- [app/rust/README.md](app/rust/README.md) — variante Rust/Tauri (Windows, publiée en parallèle).
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md).
 
 ## 📄 Licence

@@ -140,7 +140,7 @@ pub async fn ipc_invoke(
             Ok(Value::Null)
         }
         channels::BLOAT_GUARD_INITIALIZE => {
-            log("[BloatGuard] initialisation demandee; non branche dans le prototype");
+            log("[BloatGuard] initialisation demandee; non branche dans la version Rust");
             Ok(Value::Null)
         }
         channels::REMOTE_OPEN_WINDOW => {
@@ -215,11 +215,11 @@ pub async fn ipc_invoke(
             Ok(Value::Null)
         }
         channels::RPC_STOP | channels::RPC_RESTART => {
-            log("[RPC] gestionnaire non branche dans le prototype");
+            log("[RPC] gestionnaire non branche dans la version Rust");
             Ok(Value::Null)
         }
         channels::CLOUDFLARE_IMPORT_FROM_BROWSER => Ok(json!(
-            "Import automatique non disponible dans le prototype Rust. Utilise la saisie manuelle de cf_clearance."
+            "Import automatique non disponible dans la version Rust. Utilise la saisie manuelle de cf_clearance."
         )),
         channels::CLOUDFLARE_SET_CLEARANCE => cloudflare::set_clearance(
             &app,
@@ -234,7 +234,7 @@ pub async fn ipc_invoke(
         }
         channels::UPDATE_CHECK => Ok(Value::Null),
         channels::UPDATE_DOWNLOAD_AND_INSTALL => {
-            Ok(json!("Mise a jour non disponible dans le prototype Rust."))
+            Ok(json!("Mise a jour manuelle requise pour la version Rust : telecharge la nouvelle release."))
         }
         channels::DIAGNOSTICS_WRITE_LOG => {
             append_renderer_log(arg_str(&args, 0).unwrap_or(""));

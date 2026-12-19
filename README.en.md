@@ -10,9 +10,10 @@ HakuNeko): a desktop downloader for manga, anime and novels.
 
 The **`3.0.x`** product line lives on the `chainsmoker` branch; `master` stays a pristine
 mirror of upstream. CI builds the Windows and Linux bundles on every tag, and an installed
-app updates itself from the releases.
+app updates itself from the releases. Since 3.0.55, a Windows Rust/Tauri variant is published
+in parallel with the Electron packages.
 
-> **Status**: feature-complete and paused. The latest release is **3.0.54**.
+> **Status**: feature-complete and paused. The latest release is **3.0.55**.
 
 🇫🇷 [Français](README.md) · 🇬🇧 English
 
@@ -20,22 +21,26 @@ app updates itself from the releases.
 
 👉 **[Latest release](https://github.com/Endymi0n74/ChainsmokerNeko/releases/latest)**
 
-**3.0.54** is the latest published release.
+**3.0.55** is the latest published release.
 
 | Platform | Packages | Status |
 |---|---|---|
-| Windows 10/11 x64 · ia32 · arm64 | portable `.zip` or `setup.exe` (NSIS) | portable x64 zip validated in real use (3.0.52) and checked on a profile copy (3.0.54); others untested |
+| Windows 10/11 x64 · ia32 · arm64 | portable `.zip` or `setup.exe` (NSIS) | portable x64 zip validated in real use (3.0.52) and checked on a profile copy (3.0.54, 3.0.55); others untested |
+| Windows 10/11 x64 · Rust/Tauri variant | portable `ChainsmokerNeko-Rust-v3.0.55-win32-x64.zip` | variant published in parallel; zip checked locally (separate profile, no migration, no automatic update) |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | untested |
 
-3.0.54 ships eight artifacts and fixes the connectors: MangaFire moves to API v2 (catalogue,
-search, paginated chapters, encrypted pages) and shows an explicit error when the API refuses
-the request (JSON HTTP 403); MangaFox sets the `isAdult` cookie with `cookieStore.set` for
-adult-rated works; website windows confirm their opening with the main process when the
-engine returns no native handle. It carries the local data migration and the preferred port
-`127.0.0.1:64211` from 3.0.53. The portable Windows x64 zip was checked on a copy of the real
-profile in 3.0.54 and validated in real use in 3.0.52 (formerly 3.0.49): the `setup.exe`, the
-other Windows builds and Linux are produced by CI but have not been exercised — Linux
-artifacts carry `.untested` in their file names.
+3.0.55 ships nine artifacts: the eight usual Electron packages and a portable zip for the
+Rust/Tauri variant (`ChainsmokerNeko-Rust-v3.0.55-win32-x64.zip`, Tauri 2 and WebView2,
+`ChainsmokerNeko-Rust.exe` with the `web/` folder next to it). It fixes the restart after the
+built-in update: the Windows script deleted its own batch file before relaunching, so the app
+did not restart. For the 3.0.54 → 3.0.55 update only, the old script is still used: reopen the
+app by hand once; later updates restart by themselves. The Rust variant keeps a separate
+profile (`%APPDATA%\ChainsmokerNeko-Rust`), does not migrate Electron data and has no automatic
+update: download the zip for each version. Both variants are maintained in parallel for a few
+versions. The portable Electron x64 zip was checked on a copy of the real profile in 3.0.54 and
+3.0.55 and validated in real use in 3.0.52 (formerly 3.0.49): the `setup.exe`, the other
+Windows builds and Linux are produced by CI but have not been exercised — Linux artifacts carry
+`.untested` in their file names.
 
 macOS is no longer distributed: the x64 and arm64 DMGs have not been built since 3.0.49.
 
@@ -99,7 +104,7 @@ npm run bundle:x64   # local Windows x64 bundle
   (every published version must be documented in both logs).
 - [SYNC.md](SYNC.md) — branch policy and upstream merge procedure.
 - [ROADMAP.md](ROADMAP.md) — scope and vision.
-- [app/rust/README.md](app/rust/README.md) — local Rust/Tauri prototype (Windows validation).
+- [app/rust/README.md](app/rust/README.md) — Rust/Tauri variant (Windows, published in parallel).
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md).
 
 ## 📄 License

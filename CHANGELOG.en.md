@@ -5,6 +5,33 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.55] - 2026-12-19
+
+### Fixed
+
+- **Restart after the built-in update**: the Windows update script deleted its own temporary folder,
+  and therefore the running `.bat` file, before the relaunch command; `cmd.exe` then stopped with
+  "The specified path could not be found" and the updated application did not restart. The script
+  is now written at the root of the temp folder, outside the removed folder, and relaunches the
+  application with its original arguments (for example `--user-data-dir`) before deleting itself.
+  The POSIX script follows the same rule. Percent signs in paths and arguments are escaped for
+  `cmd.exe`; the script deletes itself without an error (`(goto) 2>nul & del "%~f0"`) and is
+  created exclusively.
+- **Note for 3.0.54 → 3.0.55**: this specific update is started by the old script still present in
+  3.0.54, so the application does not restart by itself that one time and must be reopened by hand.
+  Later updates restart automatically.
+
+### Added
+
+- **Rust/Tauri variant published in parallel (Windows x64)**: the `bundles-rust` CI job builds the
+  Tauri 2 + WebView2 variant and the release now includes a portable zip
+  `ChainsmokerNeko-Rust-v3.0.55-win32-x64.zip` (`ChainsmokerNeko-Rust.exe`, a `web/` folder next
+  to it, `LISEZMOI.txt`) in addition to the eight Electron packages. The standalone executable
+  serves the adjacent `web/` folder and stores its profile in `%APPDATA%\ChainsmokerNeko-Rust`,
+  separate from Electron, with no Electron profile migration and no automatic update (manual
+  download for each version). Both variants are maintained in parallel for a few versions;
+  `bump-version.mjs` and `check:versions` also cover the Rust manifests.
+
 ## [3.0.54] - 2026-12-19
 
 ### Fixed
