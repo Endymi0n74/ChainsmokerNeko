@@ -1,6 +1,6 @@
 {
     "name": "ChainsmokerNeko",
-    "version": "3.0.53",
+    "version": "3.0.54",
     "main": "main.js",
     "url": "./web/index.html",
     "node-remote": [

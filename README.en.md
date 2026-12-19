@@ -12,7 +12,7 @@ The **`3.0.x`** product line lives on the `chainsmoker` branch; `master` stays a
 mirror of upstream. CI builds the Windows and Linux bundles on every tag, and an installed
 app updates itself from the releases.
 
-> **Status**: feature-complete and paused. The latest release is **3.0.53**.
+> **Status**: feature-complete and paused. The latest release is **3.0.54**.
 
 🇫🇷 [Français](README.md) · 🇬🇧 English
 
@@ -20,21 +20,22 @@ app updates itself from the releases.
 
 👉 **[Latest release](https://github.com/Endymi0n74/ChainsmokerNeko/releases/latest)**
 
-**3.0.53** is the latest published release.
+**3.0.54** is the latest published release.
 
 | Platform | Packages | Status |
 |---|---|---|
-| Windows 10/11 x64 · ia32 · arm64 | portable `.zip` or `setup.exe` (NSIS) | portable x64 zip validated (3.0.49); others untested |
+| Windows 10/11 x64 · ia32 · arm64 | portable `.zip` or `setup.exe` (NSIS) | portable x64 zip validated in real use (3.0.52) and checked on a profile copy (3.0.54); others untested |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | untested |
 
-3.0.53 ships eight artifacts and fixes access to local data: the local server uses the
-preferred port `127.0.0.1:64211` (instead of `39876`) and, on first start, the application
-migrates bookmarks, settings, media lists, flags and reading positions saved under the old
-origins `127.0.0.1:64210` and `127.0.0.1:39876` without overwriting data already present. It
-carries the Ctrl+V bookmarking added in 3.0.50. Only the portable Windows x64 zip has been validated in real
-use (3.0.52, formerly 3.0.49): the `setup.exe`, the other Windows builds and Linux are
-produced by CI but have not been exercised — Linux artifacts carry `.untested` in their
-file names.
+3.0.54 ships eight artifacts and fixes the connectors: MangaFire moves to API v2 (catalogue,
+search, paginated chapters, encrypted pages) and shows an explicit error when the API refuses
+the request (JSON HTTP 403); MangaFox sets the `isAdult` cookie with `cookieStore.set` for
+adult-rated works; website windows confirm their opening with the main process when the
+engine returns no native handle. It carries the local data migration and the preferred port
+`127.0.0.1:64211` from 3.0.53. The portable Windows x64 zip was checked on a copy of the real
+profile in 3.0.54 and validated in real use in 3.0.52 (formerly 3.0.49): the `setup.exe`, the
+other Windows builds and Linux are produced by CI but have not been exercised — Linux
+artifacts carry `.untested` in their file names.
 
 macOS is no longer distributed: the x64 and arm64 DMGs have not been built since 3.0.49.
 
@@ -98,6 +99,7 @@ npm run bundle:x64   # local Windows x64 bundle
   (every published version must be documented in both logs).
 - [SYNC.md](SYNC.md) — branch policy and upstream merge procedure.
 - [ROADMAP.md](ROADMAP.md) — scope and vision.
+- [app/rust/README.md](app/rust/README.md) — local Rust/Tauri prototype (Windows validation).
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md).
 
 ## 📄 License

@@ -1,0 +1,18 @@
+{
+    "$schema": "../gen/schemas/desktop-schema.json",
+    "identifier": "default",
+    "description": "Autorise les evenements IPC du prototype pour la fenetre principale et le splash depuis le serveur local.",
+    "windows": [
+        "main",
+        "splash"
+    ],
+    "remote": {
+        "urls": [
+            "http://127.0.0.1:*"
+        ]
+    },
+    "permissions": [
+        "core:default",
+        "allow-ipc-invoke"
+    ]
+}

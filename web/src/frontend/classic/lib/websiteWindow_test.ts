@@ -312,3 +312,127 @@ describe('OpenWebsiteWindowForURL', () => {
         expect(find).toHaveBeenCalledWith(mangaURL);
     });
 });
+
+describe('Website window confirmation without a native handle', () => {
+    const open = vi.fn();
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        open.mockReset();
+    });
+
+    it('confirms in the main process a website window opened without a native handle', async () => {
+        const invoke = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        open.mockReturnValue(undefined);
+        vi.stubGlobal('window', { open });
+        vi.stubGlobal('ipcRenderer', { invoke });
+
+        const request = await OpenWebsiteWindow(bookmarkOf(true));
+
+        expect(request).toEqual({
+            name: 'JapScan',
+            url: 'https://www.japscan.foo/',
+            reused: false,
+            opened: true,
+        });
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(invoke).toHaveBeenCalledTimes(2);
+        expect(invoke).toHaveBeenNthCalledWith(2, 'ApplicationWindow::FocusWebsiteWindow', 'https://www.japscan.foo/', false);
+    });
+
+    it('keeps the dialog warning when the main process does not confirm the window', async () => {
+        const invoke = vi.fn().mockResolvedValue(false);
+        open.mockReturnValue(undefined);
+        vi.stubGlobal('window', { open });
+        vi.stubGlobal('ipcRenderer', { invoke });
+
+        const request = await OpenWebsiteWindow(bookmarkOf(true));
+
+        expect(request.opened).toBe(false);
+        expect(invoke).toHaveBeenCalledTimes(2);
+        expect(invoke).toHaveBeenLastCalledWith('ApplicationWindow::FocusWebsiteWindow', 'https://www.japscan.foo/', false);
+    });
+
+    it('confirms an exact pasted-link window opened without a native handle', async () => {
+        const invoke = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        open.mockReturnValue(undefined);
+        vi.stubGlobal('window', { open });
+        vi.stubGlobal('ipcRenderer', { invoke });
+        vi.stubGlobal('HakuNeko', { PluginController: { FindWebsite: () => websiteOf(true) } });
+
+        const request = await OpenWebsiteWindowForURL(mangaURL);
+
+        expect(request).toEqual({
+            name: 'JapScan',
+            url: mangaURL,
+            reused: false,
+            opened: true,
+        });
+        expect(open).toHaveBeenCalledWith(mangaURL, '_blank');
+        expect(invoke).toHaveBeenCalledTimes(2);
+        expect(invoke).toHaveBeenNthCalledWith(2, 'ApplicationWindow::FocusWebsiteWindow', mangaURL, true);
+    });
+
+    it('does not ask the main process to confirm a window the renderer already holds', async () => {
+        const invoke = vi.fn().mockResolvedValue(false);
+        const opened = windowOf();
+        open.mockReturnValue(opened);
+        vi.stubGlobal('window', { open });
+        vi.stubGlobal('ipcRenderer', { invoke });
+
+        const request = await OpenWebsiteWindow(bookmarkOf(true));
+
+        expect(request.opened).toBe(true);
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(invoke).toHaveBeenCalledTimes(1);
+    });
+
+    it('confirms a website window opened by the main process after the registered window lost its focus', async () => {
+        const invoke = vi.fn().mockResolvedValue(true);
+        const opened = windowOf();
+        open.mockReturnValueOnce(opened).mockReturnValueOnce(undefined);
+        vi.stubGlobal('window', { open });
+        const website = websiteOf(true);
+
+        expect((await OpenWebsiteWindow(bookmarkOf(true, website))).opened).toBe(true);
+
+        vi.mocked(opened.focus).mockImplementationOnce(() => { throw new Error('window gone'); });
+        vi.stubGlobal('ipcRenderer', { invoke });
+        const request = await OpenWebsiteWindow(bookmarkOf(true, website));
+
+        expect(request).toEqual({
+            name: 'JapScan',
+            url: 'https://www.japscan.foo/',
+            reused: false,
+            opened: true,
+        });
+        expect(open).toHaveBeenCalledTimes(2);
+        expect(invoke).toHaveBeenCalledTimes(1);
+        expect(invoke).toHaveBeenCalledWith('ApplicationWindow::FocusWebsiteWindow', 'https://www.japscan.foo/', false);
+    });
+
+    it('confirms an exact pasted-link window opened by the main process after the registered window lost its focus', async () => {
+        const invoke = vi.fn().mockResolvedValue(true);
+        const opened = windowOf();
+        const website = websiteOf(true);
+        open.mockReturnValueOnce(opened).mockReturnValueOnce(undefined);
+        vi.stubGlobal('window', { open });
+        vi.stubGlobal('HakuNeko', { PluginController: { FindWebsite: () => website } });
+
+        expect((await OpenWebsiteWindowForURL(mangaURL)).opened).toBe(true);
+
+        vi.mocked(opened.focus).mockImplementationOnce(() => { throw new Error('window gone'); });
+        vi.stubGlobal('ipcRenderer', { invoke });
+        const request = await OpenWebsiteWindowForURL(mangaURL);
+
+        expect(request).toEqual({
+            name: 'JapScan',
+            url: mangaURL,
+            reused: false,
+            opened: true,
+        });
+        expect(open).toHaveBeenCalledTimes(2);
+        expect(invoke).toHaveBeenCalledTimes(1);
+        expect(invoke).toHaveBeenCalledWith('ApplicationWindow::FocusWebsiteWindow', mangaURL, true);
+    });
+});

@@ -3,6 +3,34 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.54] - 2026-12-19
+
+### Corrigé
+
+- **MangaFire : migration vers l'API v2** : le connecteur utilise `/api/v2/titles` (catalogue et
+  recherche par mot-clé), `/api/v2/titles/{hid}`, `/api/v2/titles/{hid}/chapters` (pagination) et
+  `/api/v2/chapters/{id}`, avec jeton `vrf` signé et réponses chiffrées (`x-enc: 1`). Un titre
+  déplacé est retrouvé par recherche (slug ou titre). Un refus 403 JSON de l'API (clé retirée,
+  par exemple `key_retired`) affiche une erreur explicite
+  `MangaFire site API refused the request (HTTP 403)` au lieu d'ouvrir une fenêtre de défi
+  Cloudflare ; un vrai défi Cloudflare (`CF-Mitigated: challenge` ou page de défi) continue
+  d'utiliser la récupération de défi.
+- **MangaFox : accès aux œuvres classées adultes** : le connecteur pose le cookie `isAdult` avec
+  `cookieStore.set` au lieu de `cookie.set`, retiré des navigateurs récents ; les listes de
+  chapitres ne restent plus vides pour ces titres.
+- **Fenêtres de site : ouverture confirmée sans handle natif** : quand le moteur ne renvoie pas de
+  handle (WebView2 avec environnement de site isolé), le front vérifie auprès du processus
+  principal que la fenêtre a été ouverte avant de la signaler comme ouverte ou en échec.
+
+### Ajouté
+
+- **`FetchRaw`** : requête native brute, sans validation ni récupération de défi, pour les API
+  JSON qui renvoient leur propre corps d'erreur (utilisée par MangaFire) ; tests MangaFire
+  associés (refus 403 JSON, vrai défi Cloudflare, autres erreurs d'API).
+- **Prototype local Rust/Tauri (`app/rust`)** : variante de validation Windows (Tauri 2 et WebView2)
+  qui sert le front web existant, avec `run.ps1` pour compiler, lancer et tester ; il n'est pas
+  inclus dans les paquets de la release.
+
 ## [3.0.53] - 2026-12-15
 
 ### Corrigé

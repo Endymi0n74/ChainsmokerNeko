@@ -598,6 +598,25 @@ export abstract class FetchProvider {
      */
     protected abstract FetchCore(request: Request): Promise<Response>;
 
+    /**
+     * Performs the given {@link request} through the platform's native fetch without response
+     * validation and without challenge recovery. Use this for JSON APIs that return their own
+     * error body (for example a 403 when the site retired its API key): the caller can then
+     * surface that error instead of opening a Cloudflare challenge window.
+     * @param request - the request to send without response validation.
+     */
+    public async FetchRaw(request: Request): Promise<Response> {
+        return this.FetchRawCore(request);
+    }
+
+    /**
+     * Performs the raw request through the platform's native fetch (without validation).
+     * @param request - the request to send with the platform's native fetch.
+     */
+    protected async FetchRawCore(request: Request): Promise<Response> {
+        return fetch(request);
+    }
+
     /** Origin → in-flight challenge recovery, so concurrent fetches join a single window. */
     readonly #challengeRecoveries = new Map<string, Promise<void>>();
 

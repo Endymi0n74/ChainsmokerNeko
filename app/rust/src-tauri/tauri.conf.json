@@ -1,0 +1,21 @@
+{
+    "$schema": "https://schema.tauri.app/config/2",
+    "productName": "ChainsmokerNeko Rust",
+    "version": "3.0.54",
+    "identifier": "com.chainsmokerneko.rustprototype",
+    "build": {
+        "frontendDist": "../../../web/build"
+    },
+    "app": {
+        "windows": [],
+        "security": {
+            "csp": null
+        }
+    },
+    "bundle": {
+        "active": false,
+        "icon": [
+            "../../../web/static/favicon.ico"
+        ]
+    }
+}

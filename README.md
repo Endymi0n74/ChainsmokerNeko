@@ -12,7 +12,7 @@ La ligne produit **`3.0.x`** vit sur la branche `chainsmoker` ; `master` reste u
 pristine de l'amont. Les paquets Windows et Linux sont construits par la CI à chaque tag,
 et l'application installée se met à jour elle-même depuis les releases.
 
-> **Statut** : projet abouti, mis en pause. La dernière release est la **3.0.53**.
+> **Statut** : projet abouti, mis en pause. La dernière release est la **3.0.54**.
 
 🇫🇷 Français · 🇬🇧 [English](README.en.md)
 
@@ -20,21 +20,23 @@ et l'application installée se met à jour elle-même depuis les releases.
 
 👉 **[Dernière release](https://github.com/Endymi0n74/ChainsmokerNeko/releases/latest)**
 
-La **3.0.53** est la dernière release publiée.
+La **3.0.54** est la dernière release publiée.
 
 | Plateforme | Paquets | État |
 |---|---|---|
-| Windows 10/11 x64 · ia32 · arm64 | `.zip` portable ou `setup.exe` (NSIS) | zip portable x64 validé (3.0.49) ; autres non testés |
+| Windows 10/11 x64 · ia32 · arm64 | `.zip` portable ou `setup.exe` (NSIS) | zip portable x64 validé en usage réel (3.0.52) et contrôlé sur une copie du profil (3.0.54) ; autres non testés |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | non testé |
 
-La 3.0.53 embarque huit artefacts et corrige l'accès aux données locales : le serveur local
-utilise le port préféré `127.0.0.1:64211` (au lieu de `39876`) et l'application migre au
-premier démarrage les favoris, réglages, listes, flags et positions de lecture enregistrés
-sous les anciennes origines `127.0.0.1:64210` et `127.0.0.1:39876`, sans écraser les données
-déjà présentes. Elle reprend l'ajout de favori par Ctrl+V de la 3.0.50. Seul le zip portable Windows x64 a été validé en
-usage réel (3.0.52, auparavant 3.0.49) : le `setup.exe`, les autres builds Windows et Linux
-sont produits par la CI mais n'ont pas été exercés — les artefacts Linux portent `.untested`
-dans leur nom.
+La 3.0.54 embarque huit artefacts et corrige les connecteurs : MangaFire passe à l'API v2
+(catalogue, recherche, chapitres paginés, pages chiffrées) et affiche une erreur explicite
+quand l'API refuse la requête (HTTP 403 JSON) ; MangaFox pose le cookie `isAdult` avec
+`cookieStore.set` pour les œuvres classées adultes ; les fenêtres de site confirment leur
+ouverture auprès du processus principal quand le moteur ne renvoie pas de handle natif. Elle
+reprend la migration des données locales et le port préféré `127.0.0.1:64211` de la 3.0.53.
+Le zip portable Windows x64 a été contrôlé sur une copie du profil réel en 3.0.54 et validé
+en usage réel en 3.0.52 (auparavant 3.0.49) : le `setup.exe`, les autres builds Windows et
+Linux sont produits par la CI mais n'ont pas été exercés — les artefacts Linux portent
+`.untested` dans leur nom.
 
 macOS n'est plus distribué : les DMG x64 et arm64 ne sont plus construits depuis la 3.0.49.
 
@@ -100,6 +102,7 @@ npm run bundle:x64   # bundle Windows x64 local
   (toute version publiée doit y être documentée dans les deux journaux).
 - [SYNC.md](SYNC.md) — politique de branches et procédure de fusion amont.
 - [ROADMAP.md](ROADMAP.md) — périmètre et vision.
+- [app/rust/README.md](app/rust/README.md) — prototype local Rust/Tauri (validation sous Windows).
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md).
 
 ## 📄 Licence

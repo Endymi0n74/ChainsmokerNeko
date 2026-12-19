@@ -145,6 +145,19 @@ function OpenNewWindow(website: WebsiteWindowTarget, url: string, registration: 
 }
 
 /**
+ * Confirms a window opened by the main process when the renderer got no native handle. This is
+ * the case on Windows/WebView2 with an isolated website environment: window.open is refused
+ * there so the window cannot inherit the main window's browser options, and the main process
+ * creates the website window itself before FocusWebsiteWindow finds it.
+ */
+async function ConfirmOpenedWindow(request: WebsiteWindowRequest, exact = false): Promise<WebsiteWindowRequest> {
+    if (!request.opened && await FocusWebsiteWindowInApplication(request.url, exact)) {
+        return { name: request.name, url: request.url, reused: request.reused, opened: true };
+    }
+    return request;
+}
+
+/**
  * Opens the given address in the website's window, or focuses the one already open for that site.
  * Two fast clicks share the first attempt instead of opening two windows while it waits for the
  * main process. The page is never navigated here, so a challenge validated there is not reloaded.
@@ -170,14 +183,14 @@ async function OpenOrFocusWindowNow(website: WebsiteWindowTarget, url: string): 
     const existing = FindOpenWindow(website);
     if (existing) {
         if (!await FocusOpenWindow(website, existing)) {
-            return OpenNewWindow(website, url);
+            return ConfirmOpenedWindow(OpenNewWindow(website, url));
         }
         return { name: website.Title, url, reused: true, opened: true };
     }
     if (await FocusWebsiteWindowInApplication(website.URI.href)) {
         return { name: website.Title, url, reused: true, opened: true };
     }
-    return OpenNewWindow(website, url);
+    return ConfirmOpenedWindow(OpenNewWindow(website, url));
 }
 
 /**
@@ -234,7 +247,7 @@ export async function OpenWebsiteWindowForURL(url: string): Promise<WebsiteWindo
         if (await FocusOpenWindow(website, existing)) {
             return { name: website.Title, url, reused: true, opened: true };
         }
-        return OpenNewWindow(website, url);
+        return ConfirmOpenedWindow(OpenNewWindow(website, url), true);
     }
     const secondary = FindSecondaryWindow(website, url);
     if (secondary && await FocusOpenWindow(website, secondary, true)) {
@@ -244,5 +257,5 @@ export async function OpenWebsiteWindowForURL(url: string): Promise<WebsiteWindo
     if (await FocusWebsiteWindowInApplication(url, true)) {
         return { name: website.Title, url, reused: true, opened: true };
     }
-    return OpenNewWindow(website, url, existing ? 'secondary' : 'primary');
+    return ConfirmOpenedWindow(OpenNewWindow(website, url, existing ? 'secondary' : 'primary'), true);
 }

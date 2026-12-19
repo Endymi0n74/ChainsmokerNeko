@@ -136,4 +136,9 @@ export default class extends FetchProvider {
         await super.ValidateResponse(response);
         return response;
     }
+
+    protected async FetchRawCore(request: Request): Promise<Response> {
+        await UpdateCookieHeader(request.url, request.headers);
+        return fetch(request);
+    }
 }

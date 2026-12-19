@@ -18,6 +18,8 @@ export function SetupFetchProvider(featureFlags: FeatureFlags) {
 
 /** {@inheritDoc FetchProvider.Fetch} @see {@link FetchProvider.Fetch} */
 export const Fetch: typeof instance.Fetch = (request) => instance.Fetch(request);
+/** {@inheritDoc FetchProvider.FetchRaw} @see {@link FetchProvider.FetchRaw} */
+export const FetchRaw: typeof instance.FetchRaw = (request) => instance.FetchRaw(request);
 /** {@inheritDoc FetchProvider.FetchHTML} @see {@link FetchProvider.FetchHTML} */
 export const FetchHTML: typeof instance.FetchHTML = (request) => instance.FetchHTML(request);
 /** {@inheritDoc FetchProvider.FetchRegex} @see {@link FetchProvider.FetchRegex} */

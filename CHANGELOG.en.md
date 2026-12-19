@@ -5,6 +5,34 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.54] - 2026-12-19
+
+### Fixed
+
+- **MangaFire: migration to API v2**: the connector now uses `/api/v2/titles` (catalogue and
+  keyword search), `/api/v2/titles/{hid}`, `/api/v2/titles/{hid}/chapters` (paginated) and
+  `/api/v2/chapters/{id}`, with a signed `vrf` token and encrypted responses (`x-enc: 1`). A
+  moved title is found by search (slug or title). A JSON 403 refusal from the API (retired key,
+  for example `key_retired`) shows an explicit
+  `MangaFire site API refused the request (HTTP 403)` error instead of opening a Cloudflare
+  challenge window; a real Cloudflare challenge (`CF-Mitigated: challenge` or a challenge page)
+  still goes through challenge recovery.
+- **MangaFox: access to adult-rated works**: the connector sets the `isAdult` cookie with
+  `cookieStore.set` instead of `cookie.set`, which recent browsers removed; chapter lists no
+  longer stay empty for these titles.
+- **Website windows: confirmed opening without a native handle**: when the engine returns no
+  handle (WebView2 with an isolated website environment), the front end checks with the main
+  process that the window was opened before reporting it as opened or failed.
+
+### Added
+
+- **`FetchRaw`**: raw native request without validation or challenge recovery, for JSON APIs
+  that return their own error body (used by MangaFire); with associated MangaFire tests (JSON
+  403 refusal, real Cloudflare challenge, other API errors).
+- **Local Rust/Tauri prototype (`app/rust`)**: Windows validation variant (Tauri 2 and WebView2) that
+  serves the existing web front end, with `run.ps1` to build, run and test; it is not included in the
+  release packages.
+
 ## [3.0.53] - 2026-12-15
 
 ### Fixed

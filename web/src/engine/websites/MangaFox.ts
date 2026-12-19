@@ -17,7 +17,7 @@ export default class extends DecoratableMangaScraper {
     }
 
     public override async Initialize(): Promise<void> {
-        return FetchWindowScript(new Request(this.URI), `window.cookie.set('isAdult', '1')`);
+        return FetchWindowScript(new Request(this.URI), `window.cookieStore.set('isAdult', '1')`);
     }
 
     public override get Icon() {
