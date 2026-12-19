@@ -36,7 +36,7 @@ Ce fichier ne contient que des règles invariantes. L'état du projet (version, 
 - Aucune donnée utilisateur (`userdata`) dans les bundles distribués.
 
 ## 5. i18n
-- Ne modifie jamais les 13 locales gérées par Crowdin (ar_SA, de_DE, es_ES, fil_PH, fr_FR, hi_IN, id_ID, ja_JP, pt_PT, th_TH, tr_TR, zh_CN, zu_ZA). `check:rules` compare ces fichiers à l'upstream et refuse toute modification.
+- Ne modifie jamais les 13 locales gérées par Crowdin (ar_SA, de_DE, es_ES, fil_PH, fr_FR, hi_IN, id_ID, ja_JP, pt_PT, th_TH, tr_TR, zh_CN, zu_ZA). `check:rules` compare ces fichiers aux modifications de la branche (merge-base avec son upstream configuré, ou master upstream sans upstream) et refuse toute modification ; une locale identique au master upstream (synchronisation) est tolérée.
 - Les clés propres au fork vont uniquement dans `en_US.ts`.
 
 ## 6. Build et CI
