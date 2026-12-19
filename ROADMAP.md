@@ -84,8 +84,8 @@ projet**, avec une promesse de non-régression.
   **convention actuelle : 3.0.x** (3.0.1, 3.0.2, …) — pas de saut mineur tant
   qu'un vrai périmètre n'est pas décidé.
 - Chaque **gros changement** doit être versionné et accompagné d'une entrée
-  CHANGELOG (FR/EN) ; la release GitHub (8 artefacts, Windows + Linux) est publiée par la
-  CI au push du tag `3.*` sur `chainsmoker`.
+  CHANGELOG (FR/EN) ; la release GitHub (9 artefacts, Windows + Linux + variante Rust/Tauri
+  Windows x64) est publiée par la CI au push du tag `3.*` sur `chainsmoker`.
 - **Aucune régression** : typecheck (web/electron), eslint, svelte-check,
   suite vitest (2150+ tests) verts avant tout bump.
 

@@ -14,41 +14,60 @@ fn executable_dir() -> Option<PathBuf> {
         .and_then(|path| path.parent().map(Path::to_path_buf))
 }
 
-/// Portable build: the `web` folder sits next to the executable.
-fn packaged_root_from(exe_dir: &Path) -> Option<PathBuf> {
-    exe_dir
-        .join("web")
-        .join("index.html")
-        .is_file()
-        .then(|| exe_dir.to_path_buf())
+pub const PORTABLE_BUILD_MARKER: &str = "chainsmokerneko-portable-build";
+
+/// True when the binary was compiled for distribution (`--features portable`).
+pub fn is_portable_build() -> bool {
+    if cfg!(feature = "portable") {
+        // Keep the marker in the executable so bundle-x64.mjs rejects development builds.
+        std::hint::black_box(PORTABLE_BUILD_MARKER);
+        true
+    } else {
+        false
+    }
+}
+
+pub fn build_mode() -> &'static str {
+    if cfg!(feature = "portable") {
+        "portable"
+    } else {
+        "development"
+    }
+}
+
+/// Distribution builds always use the portable layout next to the executable,
+/// whether or not the `web` folder is present: when `web` is missing, the profile
+/// still resolves under the user data folder and the startup error is written
+/// there. Development builds (`run.ps1` without `-Portable`) keep repository paths.
+fn packaged_root_from(exe_dir: &Path, portable: bool) -> Option<PathBuf> {
+    portable.then(|| exe_dir.to_path_buf())
 }
 
 fn resolve_web_root(
-    packaged: Option<&Path>,
+    packaged_root: Option<&Path>,
     env_override: Option<&Path>,
     workspace: &Path,
 ) -> PathBuf {
     if let Some(path) = env_override {
         return path.to_path_buf();
     }
-    if let Some(root) = packaged {
+    if let Some(root) = packaged_root {
         return root.join("web");
     }
     workspace.join("web").join("build")
 }
 
 fn resolve_profile_dir(
-    packaged: Option<&Path>,
+    packaged_root: Option<&Path>,
     env_override: Option<&Path>,
     workspace: &Path,
     appdata: Option<&Path>,
     home: Option<&Path>,
-    exe_dir: Option<&Path>,
 ) -> PathBuf {
     if let Some(path) = env_override {
         return path.to_path_buf();
     }
-    if packaged.is_some() {
+    if let Some(root) = packaged_root {
         if cfg!(windows) {
             if let Some(appdata) = appdata {
                 return appdata.join("ChainsmokerNeko-Rust");
@@ -59,37 +78,40 @@ fn resolve_profile_dir(
                 .join("share")
                 .join("chainsmokerneko-rust");
         }
-        if let Some(dir) = exe_dir {
-            return dir.join("profile");
-        }
+        return root.join("profile");
     }
     workspace.join(".tmp").join("rust-profile")
 }
 
 pub fn web_root() -> PathBuf {
+    let workspace = workspace_root();
     let exe_dir = executable_dir();
-    let packaged = exe_dir.as_deref().and_then(packaged_root_from);
+    let packaged = exe_dir
+        .as_deref()
+        .and_then(|dir| packaged_root_from(dir, is_portable_build()));
     let env_override = std::env::var_os("CHAINSMOKERNEKO_WEB_ROOT").map(PathBuf::from);
     resolve_web_root(
         packaged.as_deref(),
         env_override.as_deref(),
-        &workspace_root(),
+        &workspace,
     )
 }
 
 pub fn profile_dir() -> PathBuf {
+    let workspace = workspace_root();
     let exe_dir = executable_dir();
-    let packaged = exe_dir.as_deref().and_then(packaged_root_from);
+    let packaged = exe_dir
+        .as_deref()
+        .and_then(|dir| packaged_root_from(dir, is_portable_build()));
     let env_override = std::env::var_os("CHAINSMOKERNEKO_RUST_PROFILE").map(PathBuf::from);
     let appdata = std::env::var_os("APPDATA").map(PathBuf::from);
     let home = std::env::var_os("HOME").map(PathBuf::from);
     resolve_profile_dir(
         packaged.as_deref(),
         env_override.as_deref(),
-        &workspace_root(),
+        &workspace,
         appdata.as_deref(),
         home.as_deref(),
-        exe_dir.as_deref(),
     )
 }
 
@@ -110,6 +132,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn detects_portable_layout_without_web_folder() {
+        let root = Path::new("/portable/ChainsmokerNeko-Rust-v3.0.55-win32-x64");
+        assert_eq!(packaged_root_from(root, true), Some(root.to_path_buf()));
+        assert_eq!(packaged_root_from(root, false), None);
+    }
+
+    #[test]
+    fn build_mode_matches_feature_flag() {
+        #[cfg(feature = "portable")]
+        {
+            assert!(is_portable_build());
+            assert_eq!(build_mode(), "portable");
+        }
+        #[cfg(not(feature = "portable"))]
+        {
+            assert!(!is_portable_build());
+            assert_eq!(build_mode(), "development");
+        }
+    }
+
+    #[test]
     fn development_layout_uses_workspace() {
         let workspace = Path::new("/workspace");
         assert_eq!(
@@ -123,7 +166,6 @@ mod tests {
                 workspace,
                 Some(Path::new("/appdata")),
                 Some(Path::new("/home/user")),
-                Some(Path::new("/exe")),
             ),
             workspace.join(".tmp").join("rust-profile")
         );
@@ -145,7 +187,6 @@ mod tests {
                 workspace,
                 Some(Path::new(r"C:\Users\user\AppData\Roaming")),
                 None,
-                Some(root),
             ),
             Path::new(r"C:\Users\user\AppData\Roaming").join("ChainsmokerNeko-Rust")
         );
@@ -157,7 +198,6 @@ mod tests {
                 workspace,
                 None,
                 Some(Path::new("/home/user")),
-                Some(root),
             ),
             Path::new("/home/user")
                 .join(".local")
@@ -171,7 +211,7 @@ mod tests {
         let workspace = Path::new("/workspace");
         let root = Path::new("/portable");
         assert_eq!(
-            resolve_profile_dir(Some(root), None, workspace, None, None, Some(root)),
+            resolve_profile_dir(Some(root), None, workspace, None, None),
             root.join("profile")
         );
     }
@@ -190,7 +230,6 @@ mod tests {
                 workspace,
                 Some(Path::new("/appdata")),
                 Some(Path::new("/home/user")),
-                Some(root),
             ),
             profile
         );

@@ -79,7 +79,7 @@ macOS n'est plus distribué : les DMG x64 et arm64 ne sont plus construits depui
   occupé. Les anciennes origines `127.0.0.1:64210` et `127.0.0.1:39876` sont migrées
   automatiquement au premier démarrage.
 - **Releases bilingues** : `CHANGELOG.md` / `CHANGELOG.en.md`, versions alignées
-  dans les quatre manifests (dont le manifeste Electron généré) et vérifiées par la CI.
+  dans les manifests (dont le manifeste Electron généré et les manifests Rust/Tauri) et vérifiées par la CI.
 
 ## 🔧 Développement
 

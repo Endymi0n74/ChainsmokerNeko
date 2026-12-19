@@ -20,6 +20,18 @@ fn main() {
     let profile = paths::profile_dir();
     let webview_data = paths::webview_data_dir();
     let aux_webview_data = paths::aux_webview_data_dir();
+    // Validate the web folder before creating any profile directory: the error is
+    // written to the resolved profile (diagnostics.log), and a packaged build run
+    // without its web folder leaves no WebView2 folders behind.
+    let web_root = paths::web_root();
+    if !web_root.join("index.html").is_file() {
+        diagnostics::log(&format!(
+            "[startup] dossier web introuvable ({}). Place le dossier web a cote de l'executable ou lance: npm run build --workspace=web",
+            web_root.display()
+        ));
+        std::process::exit(1);
+    }
+
     let _ = fs::create_dir_all(&profile);
     if let Err(error) = fs::create_dir_all(&webview_data) {
         eprintln!("[rust] impossible de creer le profil WebView2: {error}");
@@ -35,15 +47,6 @@ fn main() {
     std::env::remove_var("WEBVIEW2_USER_DATA_FOLDER");
     std::env::remove_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS");
 
-    let web_root = paths::web_root();
-    if !web_root.join("index.html").is_file() {
-        diagnostics::log(&format!(
-            "[startup] dossier web introuvable ({}). Place le dossier web a cote de l'executable ou lance: npm run build --workspace=web",
-            web_root.display()
-        ));
-        std::process::exit(1);
-    }
-
     let url = match server::start_local_server(web_root) {
         Ok(url) => url,
         Err(error) => {
@@ -53,7 +56,8 @@ fn main() {
     };
 
     diagnostics::log(&format!(
-        "[startup] ChainsmokerNeko Rust {VERSION} (WebView2/Tauri) url={url} profile={}",
+        "[startup] ChainsmokerNeko Rust {VERSION} (WebView2/Tauri) mode={} url={url} profile={}",
+        paths::build_mode(),
         profile.display()
     ));
 

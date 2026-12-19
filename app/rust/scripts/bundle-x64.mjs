@@ -1,8 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { run } from '../../tools.mjs';
+import { createZipArchive, listZipEntries } from '../../zip-archive.mjs';
 
 /**
  * Portable Windows x64 bundle for the Rust/Tauri variant.
@@ -44,7 +43,11 @@ const outputDir = parseOption('output', path.join(repoRoot, 'app', 'rust', 'bund
 try {
     await fs.access(binary);
 } catch {
-    throw new Error(`Rust binary not found: ${binary} (build it first: cargo build --release --manifest-path app/rust/src-tauri/Cargo.toml)`);
+    throw new Error(`Rust binary not found: ${binary} (build it first: cargo build --release --features portable --manifest-path app/rust/src-tauri/Cargo.toml)`);
+}
+const binaryContent = await fs.readFile(binary);
+if (!binaryContent.includes(Buffer.from('chainsmokerneko-portable-build'))) {
+    throw new Error(`Rust binary was not built with the portable feature: ${binary} (use: powershell -File app/rust/run.ps1 -Release -BuildOnly -Portable, or cargo build --release --features portable --manifest-path app/rust/src-tauri/Cargo.toml)`);
 }
 try {
     await fs.access(path.join(webDir, 'index.html'));
@@ -52,7 +55,8 @@ try {
     throw new Error(`Web build not found: ${webDir} (run: npm run build --workspace=web)`);
 }
 
-const stagingDir = path.join(repoRoot, 'app', 'rust', '.tmp', folderName);
+const stagingRoot = path.join(repoRoot, 'app', 'rust', '.tmp');
+const stagingDir = path.join(stagingRoot, folderName);
 await fs.rm(stagingDir, { recursive: true, force: true });
 await fs.mkdir(stagingDir, { recursive: true });
 await fs.copyFile(binary, path.join(stagingDir, 'ChainsmokerNeko-Rust.exe'));
@@ -61,14 +65,14 @@ await fs.cp(webDir, path.join(stagingDir, 'web'), { recursive: true });
 const readme = `ChainsmokerNeko Rust v${version} (Windows x64, portable)
 ================================================================
 
-1. Decompresse ce dossier ou tu veux, puis lance ChainsmokerNeko-Rust.exe.
-2. Garde le dossier web/ a cote de l'executable : il contient l'interface.
-3. Donnees et profil WebView2 : %APPDATA%\\ChainsmokerNeko-Rust (separes de la version Electron).
-4. Pas de mise a jour automatique : telecharge la nouvelle version depuis
+1. Décompresse ce dossier où tu veux, puis lance ChainsmokerNeko-Rust.exe.
+2. Garde le dossier web/ à côté de l'exécutable : il contient l'interface.
+3. Données et profil WebView2 : %APPDATA%\\ChainsmokerNeko-Rust (séparés de la version Electron).
+4. Pas de mise à jour automatique : télécharge la nouvelle version depuis
    https://github.com/Endymi0n74/ChainsmokerNeko/releases
-5. Les donnees de la version Electron (%APPDATA%\\ChainsmokerNeko) ne sont pas migrees.
-6. Electron et la version Rust peuvent tourner en meme temps : le second choisit un autre port
-   local (64212 a 64226) si 64211 est deja pris.
+5. Les données de la version Electron (%APPDATA%\\ChainsmokerNeko) ne sont pas migrées.
+6. Electron et la version Rust peuvent tourner en même temps : le second choisit un autre port
+   local (64212 à 64226) si 64211 est déjà pris.
 
 English
 -------
@@ -84,46 +88,18 @@ await fs.writeFile(path.join(stagingDir, 'LISEZMOI.txt'), readme, 'utf8');
 
 await fs.mkdir(outputDir, { recursive: true });
 const artifact = path.join(outputDir, `${folderName}.zip`);
-await fs.rm(artifact, { force: true });
 await createZipArchive(stagingDir, artifact);
+
+const entries = new Set((await listZipEntries(artifact)).map(entry => entry.replace(/\\/g, '/').replace(/^\.\//, '')));
+const requiredEntries = ['ChainsmokerNeko-Rust.exe', 'web/index.html', 'LISEZMOI.txt'];
+const missingEntries = requiredEntries.filter(entry => !entries.has(entry));
 const { size } = await fs.stat(artifact);
-console.log(`[bundle:rust] DONE -> ${artifact} (${size} bytes)`);
-
-async function createZipArchive(sourceDirectory, targetArchive) {
-    const sevenZip = await findExecutable(['7z', '7za', '7zz'], [
-        'C:/Program Files/7-Zip/7z.exe',
-        'C:/Program Files (x86)/7-Zip/7z.exe',
-    ]);
-    if (sevenZip) {
-        await run(`"${sevenZip}" a -tzip -mx5 "${targetArchive}" *`, sourceDirectory);
-        return;
-    }
-    if (process.platform !== 'win32') {
-        await run(`zip -r -9 "${targetArchive}" .`, sourceDirectory);
-        return;
-    }
-    const bsdtar = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
-    try {
-        await fs.access(bsdtar);
-    } catch {
-        throw new Error('No zip tool available: install 7-Zip or provide System32\\tar.exe.');
-    }
-    await run(`"${bsdtar}" -a -c -f "${targetArchive}" *`, sourceDirectory);
+if (missingEntries.length > 0 || size < 1024 * 1024) {
+    await fs.rm(artifact, { force: true });
+    await fs.rm(stagingDir, { recursive: true, force: true });
+    throw new Error(`Rust archive is incomplete (missing: ${missingEntries.join(', ') || 'none'}, size: ${size})`);
 }
 
-async function findExecutable(names, fallbackPaths) {
-    for (const candidate of fallbackPaths) {
-        try {
-            await fs.access(candidate);
-            return candidate;
-        } catch {/**/ }
-    }
-    for (const name of names) {
-        try {
-            const probe = process.platform === 'win32' ? `where ${name}` : `which ${name}`;
-            execSync(probe, { stdio: 'ignore' });
-            return name;
-        } catch {/**/ }
-    }
-    return null;
-}
+await fs.rm(stagingDir, { recursive: true, force: true });
+await fs.rmdir(stagingRoot).catch(() => {});
+console.log(`[bundle:rust] DONE -> ${artifact} (${size} bytes, ${entries.size} entries)`);

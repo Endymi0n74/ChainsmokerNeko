@@ -76,7 +76,7 @@ macOS is no longer distributed: the x64 and arm64 DMGs have not been built since
   with automatic fallback `64211–64226` then a system port when that port is busy. The old
   origins `127.0.0.1:64210` and `127.0.0.1:39876` are migrated automatically on first start.
 - **Bilingual releases**: `CHANGELOG.md` / `CHANGELOG.en.md`, versions kept aligned
-  across the four manifests (including the generated Electron manifest) and enforced by CI.
+  across the manifests (including the generated Electron manifest and the Rust/Tauri manifests) and enforced by CI.
 
 ## 🔧 Development
 

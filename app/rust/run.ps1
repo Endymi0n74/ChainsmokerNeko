@@ -2,6 +2,7 @@ param(
     [switch]$BuildOnly,
     [switch]$Release,
     [switch]$Test,
+    [switch]$Portable,
     [int]$RemoteDebuggingPort = 0
 )
 
@@ -46,6 +47,10 @@ $manifest = Join-Path $PSScriptRoot "src-tauri\Cargo.toml"
 $cargoArgs = @("--manifest-path", $manifest)
 if ($Release) {
     $cargoArgs += "--release"
+}
+if ($Portable) {
+    $cargoArgs += "--features"
+    $cargoArgs += "portable"
 }
 
 if ($Test) {

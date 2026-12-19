@@ -28,7 +28,7 @@ Validations exécutées sur des copies du profil réel ; le profil réel n'est p
 - MangaFire : 86/86 favoris affichent leurs chapitres (API v2, réponses chiffrées `x-enc: 1`) ; un titre déplacé est retrouvé par recherche ; un refus 403 JSON de l'API affiche une erreur explicite ; lecteur vérifié (22/22 images).
 - MangaFox : cookie `isAdult` posé par `cookieStore.set` et synchronisé avant la requête des chapitres ; fiches avec avertissement d'âge validées (`Fairy Tail: 100 Years Quest` 243/243) ; `Kuroshitsuji` nécessite l'URL `/manga/kuroshitsuji_1/` (l'ancienne `/manga/kuroshitsuji/` répond 404).
 - MangaDex (`Under Ninja`, 93 chapitres), MangaMoins (`Hunter X Hunter`, 40 chapitres, Turnstile validé), JapScan (Turnstile validé à la main, chapitres chargés, fenêtre de site `website-*` ouverte puis lecteur), Comix, MangaNova, MangaDrama, Shueisha, Seimanga : listes de chapitres chargées.
-- `run.ps1 -Test` : tests Rust (serveur local, bridge IPC, Cloudflare, synchronisation des cookies, FetchProvider, chemins) verts ; 31/31 le 19 décembre 2026.
+- `run.ps1 -Test` : tests Rust (serveur local, bridge IPC, Cloudflare, synchronisation des cookies, FetchProvider, chemins) verts ; 33/33 le 19 décembre 2026.
 - Zip portable 3.0.55 contrôlé localement : extrait dans `.tmp`, lancé sans variable `CHAINSMOKERNEKO_*` avec `APPDATA`/`LOCALAPPDATA`/`TEMP` redirigés ; le serveur sert le dossier `web/` voisin de l'exécutable, HTTP 200 sur 64211, profil créé dans `%APPDATA%\ChainsmokerNeko-Rust`, fenêtre et processus actifs, fermeture propre.
 
 ## Ce que fait la variante
@@ -58,28 +58,30 @@ Le script `run.ps1` redirige Cargo, les fichiers temporaires et le profil WebVie
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File app/rust/run.ps1
 ```
 
-Compilation seule, build release, tests, débogage WebView2 sur un port local :
+Compilation seule, build release, tests, build portable, débogage WebView2 sur un port local :
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File app/rust/run.ps1 -BuildOnly
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File app/rust/run.ps1 -Release -BuildOnly
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File app/rust/run.ps1 -Release -BuildOnly -Portable
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File app/rust/run.ps1 -Test
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File app/rust/run.ps1 -RemoteDebuggingPort 9333
 ```
 
-Le front doit être construit avant la compilation : `npm run build --workspace=web`.
+Le front doit être construit avant la compilation : `npm run build --workspace=web`. `-Portable` ajoute `--features portable` : c'est ce mode qu'utilisent la CI (`cargo build --release --features portable`) et le zip publié.
 
-Emballage du zip portable (même commande que la CI, après un build release) :
+Emballage du zip portable (même commande que la CI, après un build release `-Portable` ou `--features portable`) :
 
 ```bash
 node app/rust/scripts/bundle-x64.mjs --binary .tmp/rust-target/release/chainsmokerneko-rust.exe
 ```
 
-Par défaut, le script lit `app/rust/src-tauri/target/release/chainsmokerneko-rust.exe` (chemin de la CI), `web/build`, et écrit `app/rust/bundle/ChainsmokerNeko-Rust-v<version>-win32-x64.zip` ; options `--binary`, `--web`, `--output` et variable `CHAINSMOKERNEKO_RUST_BINARY`.
+Par défaut, le script lit `app/rust/src-tauri/target/release/chainsmokerneko-rust.exe` (chemin de la CI), `web/build`, et écrit `app/rust/bundle/ChainsmokerNeko-Rust-v<version>-win32-x64.zip` ; options `--binary`, `--web`, `--output` et variable `CHAINSMOKERNEKO_RUST_BINARY`. Il refuse un binaire sans le marqueur du mode portable (`chainsmokerneko-portable-build`), vérifie le contenu du zip (`ChainsmokerNeko-Rust.exe`, `web/index.html`, `LISEZMOI.txt`) et supprime son dossier de préparation temporaire ; l'outil zip est partagé avec Electron dans `app/zip-archive.mjs`.
 
 ## Résolution des chemins
 
-- Mode portable (`web/index.html` à côté de l'exécutable) : front dans `<exe>/web`, profil dans `%APPDATA%\ChainsmokerNeko-Rust` (Windows) ou `~/.local/share/chainsmokerneko-rust` (POSIX), avec repli `<exe>/profile`.
-- Mode développement (pas de dossier `web` à côté de l'exécutable) : front dans `<dépôt>/web/build`, profil dans `<dépôt>/.tmp/rust-profile`.
+- Mode portable (binaire compilé avec `--features portable`, comme la CI et le zip publié) : front dans `<exe>/web`, profil dans `%APPDATA%\ChainsmokerNeko-Rust` (Windows) ou `~/.local/share/chainsmokerneko-rust` (POSIX), avec repli `<exe>/profile`. Ce mode ne dépend pas de la présence du dossier `web` : s'il manque, le profil reste dans `%APPDATA%\ChainsmokerNeko-Rust` et l'erreur de démarrage y est écrite (`diagnostics.log`), sans créer de dossier WebView2.
+- Mode développement (binaire sans `--features portable`, par exemple `run.ps1 -Release -BuildOnly`) : front dans `<dépôt>/web/build`, profil dans `<dépôt>/.tmp/rust-profile`.
 - `CHAINSMOKERNEKO_WEB_ROOT` et `CHAINSMOKERNEKO_RUST_PROFILE` sont prioritaires dans tous les modes.
+- Le hook pre-push exécute `cargo test` (si `cargo` est disponible, caches dans `.tmp`), comme la CI.
 - Binaires locaux : `.tmp/rust-target/debug/chainsmokerneko-rust.exe` et `.tmp/rust-target/release/chainsmokerneko-rust.exe` ; cible Cargo `.tmp/rust-target`, cache Cargo `.tmp/cargo-home`.

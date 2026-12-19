@@ -5,6 +5,10 @@ description = "Local Rust/Tauri validation build for ChainsmokerNeko"
 edition = "2021"
 publish = false
 
+[features]
+default = []
+portable = []
+
 [build-dependencies]
 tauri-build = { version = "2.8.1", features = [] }
 

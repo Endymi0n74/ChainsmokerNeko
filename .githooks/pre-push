@@ -45,5 +45,10 @@ step "electron : tsc + eslint" npm run --silent check --workspace=app/electron
 step "nw : tsc + eslint" npm run --silent check --workspace=app/nw
 step "web : tests unitaires" npm test --workspace=web --silent
 
+if command -v cargo >/dev/null 2>&1; then
+    mkdir -p "$ROOT/.tmp/cargo-home" "$ROOT/.tmp/rust-target" "$ROOT/.tmp/tmp"
+    step "rust : tests unitaires" env CARGO_HOME="$ROOT/.tmp/cargo-home" CARGO_TARGET_DIR="$ROOT/.tmp/rust-target" TMP="$ROOT/.tmp/tmp" TEMP="$ROOT/.tmp/tmp" cargo test --manifest-path app/rust/src-tauri/Cargo.toml
+fi
+
 echo "[pre-push] Toutes les portes sont vertes."
 exit 0
