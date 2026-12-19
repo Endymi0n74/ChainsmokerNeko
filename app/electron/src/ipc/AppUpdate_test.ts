@@ -113,14 +113,14 @@ describe('Update scripts', () => {
 
     it('Should pass the original arguments to the restarted instance', () => {
         const script = CreateWindowsUpdateScript('C:\\tmp\\e', 'D:\\app', 'C:\\tmp\\u', 'D:\\app\\ChainsmokerNeko.exe', ['--user-data-dir=D:\\test profile', '--remote-debugging-port=9333']);
-        expect(script).toContain('start "" "D:\\app\\ChainsmokerNeko.exe" "--user-data-dir=D:\\test profile" --remote-debugging-port=9333\r\n');
+        expect(script).toContain('start "" "D:\\app\\ChainsmokerNeko.exe" "--user-data-dir=D:\\test profile" "--remote-debugging-port=9333"\r\n');
         const posix = CreatePosixUpdateScript('/tmp/e', '/app', '/tmp/u', '/app/ChainsmokerNeko', ['--origin=https://example.org']);
         expect(posix).toContain('"/app/ChainsmokerNeko" \'--origin=https://example.org\' &\n');
         expect(posix.endsWith('rm -- "$0"\n')).toBe(true);
     });
 
     it('Should quote arguments for the restarted command line', () => {
-        expect(QuoteWindowsArgument('--plain=1')).toBe('--plain=1');
+        expect(QuoteWindowsArgument('--plain=1')).toBe('"--plain=1"');
         expect(QuoteWindowsArgument('')).toBe('""');
         expect(QuoteWindowsArgument('--user-data-dir=C:\\test profile')).toBe('"--user-data-dir=C:\\test profile"');
         expect(QuoteWindowsArgument('a"b')).toBe('"a\\"b"');
@@ -133,7 +133,15 @@ describe('Update scripts', () => {
         expect(EscapeWindowsBatch('100%TEMP%value')).toBe('100%%TEMP%%value');
         const script = CreateWindowsUpdateScript('C:\\tmp\\100%\\e', 'D:\\app', 'C:\\tmp\\u', 'D:\\app\\Smoke%TEMP%.exe', ['--odd=100%TEMP%value', '--quoted=50% off']);
         expect(script).toContain('xcopy /E /I /Y "C:\\tmp\\100%%\\e" "D:\\app"\r\n');
-        expect(script).toContain('start "" "D:\\app\\Smoke%%TEMP%%.exe" --odd=100%%TEMP%%value "--quoted=50%% off"\r\n');
+        expect(script).toContain('start "" "D:\\app\\Smoke%%TEMP%%.exe" "--odd=100%%TEMP%%value" "--quoted=50%% off"\r\n');
+    });
+
+    it('Should quote arguments with cmd.exe metacharacters', () => {
+        expect(QuoteWindowsArgument('--foo=a&b')).toBe('"--foo=a&b"');
+        expect(QuoteWindowsArgument('x|y')).toBe('"x|y"');
+        expect(QuoteWindowsArgument('--x=a<b>c^d')).toBe('"--x=a<b>c^d"');
+        const script = CreateWindowsUpdateScript('C:\\tmp\\e', 'D:\\app', 'C:\\tmp\\u', 'D:\\app\\ChainsmokerNeko.exe', ['--foo=a&b', 'x|y', '--plain=1', '--x=50%&a|b']);
+        expect(script).toContain('start "" "D:\\app\\ChainsmokerNeko.exe" "--foo=a&b" "x|y" "--plain=1" "--x=50%%&a|b"\r\n');
     });
 });
 

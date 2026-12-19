@@ -5,6 +5,44 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.56] - 2026-12-19
+
+### Added
+
+- **Automatic update for the Rust/Tauri variant**: `AppUpdate::Check` asks the latest GitHub
+  release of `Endymi0n74/ChainsmokerNeko` (at most one query per hour; the outcome, failures
+  included, is cached) and offers the installation when a newer version exists.
+  `AppUpdate::DownloadAndInstall` downloads `ChainsmokerNeko-Rust-v<version>-win32-x64.zip` with
+  native Windows tools (`curl.exe`, `tar.exe` extraction with a PowerShell fallback), checks the
+  content (`ChainsmokerNeko-Rust.exe`, `web/index.html`), replaces the files of the executable
+  folder with a batch script written outside the removed temporary folder (exclusive creation,
+  paths passed through environment variables for folders with accents or `%`, retries while the
+  old executable is locked, original arguments quoted, self-deletion), then restarts the app.
+  The `%APPDATA%\ChainsmokerNeko-Rust` profile is kept; only portable builds install an update.
+  If the download or extraction fails, an error message (`Error: …`) is shown in the app, which
+  stays open; if the file copy still fails after 20 attempts, the old version restarts and the
+  detail is written to `%TEMP%\chainsmokerneko-rust-update-<version>.log`.
+- **Note for the Rust zip 3.0.55 → 3.0.56**: 3.0.55 does not have the updater yet; download
+  3.0.56 once by hand (extract the new zip). Later updates to 3.0.57 and above happen
+  automatically from the app.
+
+### Fixed
+
+- **Rust variant: explicit portable mode and sturdier startup**: the portable layout (`web/`
+  next to the executable, `%APPDATA%\ChainsmokerNeko-Rust` profile) now depends on a build
+  feature (`--features portable`, used by CI and the published zip) instead of the mere presence
+  of the `web` folder. `web/index.html` is checked before the WebView2 folders are created;
+  when it is missing, the startup error is written to the profile's `diagnostics.log`, with no
+  WebView2 folder created. The mode (`portable` or `development`) is recorded in the startup log.
+- **Rust packaging**: the executable in the zip must carry a portable build marker; the
+  packaging script checks the zip content (`ChainsmokerNeko-Rust.exe`, `web/index.html`,
+  `LISEZMOI.txt`) and its size, and removes its temporary staging folder. Tauri identifier
+  `com.chainsmokerneko.rust`.
+- **Electron update: arguments always quoted**: in the batch relaunch script, an argument
+  without whitespace containing `&`, `|`, `<`, `>` or `^` (for example `--foo=a&b`) could be
+  read as an operator by `cmd.exe` and break the relaunch; every argument is now wrapped in
+  double quotes (like in the Rust variant), while `%` signs stay doubled.
+
 ## [3.0.55] - 2026-12-19
 
 ### Fixed

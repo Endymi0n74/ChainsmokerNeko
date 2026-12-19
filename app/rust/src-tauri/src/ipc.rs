@@ -7,6 +7,7 @@ use crate::{
     cookie_sync,
     diagnostics::{append_renderer_log, log},
     fetch_provider,
+    update,
     windows::{
         close_splash, execute_script, main_window, open_remote_window, open_splash,
         remembered_website_target, remote_window, same_origin,
@@ -232,9 +233,41 @@ pub async fn ipc_invoke(
                 .await
                 .map(Value::String)
         }
-        channels::UPDATE_CHECK => Ok(Value::Null),
+        channels::UPDATE_CHECK => {
+            match tauri::async_runtime::spawn_blocking(update::check_for_update).await {
+                Ok(Some(info)) => serde_json::to_value(info).map_err(|error| error.to_string()),
+                Ok(None) => Ok(Value::Null),
+                Err(error) => {
+                    log(&format!("[update] verification interrompue: {error}"));
+                    Ok(Value::Null)
+                }
+            }
+        }
         channels::UPDATE_DOWNLOAD_AND_INSTALL => {
-            Ok(json!("Mise a jour manuelle requise pour la version Rust : telecharge la nouvelle release."))
+            let version = arg_str(&args, 0).unwrap_or("").to_string();
+            match tauri::async_runtime::spawn_blocking(move || {
+                update::download_and_install(&version)
+            })
+            .await
+            {
+                Ok(Ok(message)) => {
+                    log(&format!("[update] {message}"));
+                    let handle = app.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(update::RESTART_EXIT_DELAY);
+                        handle.exit(0);
+                    });
+                    Ok(json!(message))
+                }
+                Ok(Err(error)) => {
+                    log(&format!("[update] echec: {error}"));
+                    Ok(json!(format!("Error: {error}")))
+                }
+                Err(error) => {
+                    log(&format!("[update] tache interrompue: {error}"));
+                    Ok(json!(format!("Error: update task failed ({error})")))
+                }
+            }
         }
         channels::DIAGNOSTICS_WRITE_LOG => {
             append_renderer_log(arg_str(&args, 0).unwrap_or(""));

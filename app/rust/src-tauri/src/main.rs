@@ -8,6 +8,7 @@ mod fetch_provider;
 mod ipc;
 mod paths;
 mod server;
+mod update;
 mod windows;
 
 use std::fs;

@@ -13,7 +13,7 @@ mirror of upstream. CI builds the Windows and Linux bundles on every tag, and an
 app updates itself from the releases. Since 3.0.55, a Windows Rust/Tauri variant is published
 in parallel with the Electron packages.
 
-> **Status**: feature-complete and paused. The latest release is **3.0.55**.
+> **Status**: feature-complete and paused. The latest release is **3.0.56**.
 
 🇫🇷 [Français](README.md) · 🇬🇧 English
 
@@ -21,26 +21,30 @@ in parallel with the Electron packages.
 
 👉 **[Latest release](https://github.com/Endymi0n74/ChainsmokerNeko/releases/latest)**
 
-**3.0.55** is the latest published release.
+**3.0.56** is the latest published release.
 
 | Platform | Packages | Status |
 |---|---|---|
 | Windows 10/11 x64 · ia32 · arm64 | portable `.zip` or `setup.exe` (NSIS) | portable x64 zip validated in real use (3.0.52) and checked on a profile copy (3.0.54, 3.0.55); others untested |
-| Windows 10/11 x64 · Rust/Tauri variant | portable `ChainsmokerNeko-Rust-v3.0.55-win32-x64.zip` | variant published in parallel; zip checked locally (separate profile, no migration, no automatic update) |
+| Windows 10/11 x64 · Rust/Tauri variant | portable `ChainsmokerNeko-Rust-v3.0.56-win32-x64.zip` | variant published in parallel; 3.0.56 zip checked in a sandbox (startup, separate profile, no migration); automatic update from 3.0.56 |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | untested |
 
-3.0.55 ships nine artifacts: the eight usual Electron packages and a portable zip for the
-Rust/Tauri variant (`ChainsmokerNeko-Rust-v3.0.55-win32-x64.zip`, Tauri 2 and WebView2,
-`ChainsmokerNeko-Rust.exe` with the `web/` folder next to it). It fixes the restart after the
-built-in update: the Windows script deleted its own batch file before relaunching, so the app
-did not restart. For the 3.0.54 → 3.0.55 update only, the old script is still used: reopen the
-app by hand once; later updates restart by themselves. The Rust variant keeps a separate
-profile (`%APPDATA%\ChainsmokerNeko-Rust`), does not migrate Electron data and has no automatic
-update: download the zip for each version. Both variants are maintained in parallel for a few
-versions. The portable Electron x64 zip was checked on a copy of the real profile in 3.0.54 and
-3.0.55 and validated in real use in 3.0.52 (formerly 3.0.49): the `setup.exe`, the other
-Windows builds and Linux are produced by CI but have not been exercised — Linux artifacts carry
-`.untested` in their file names.
+3.0.56 ships nine artifacts: the eight usual Electron packages and a portable zip for the
+Rust/Tauri variant (`ChainsmokerNeko-Rust-v3.0.56-win32-x64.zip`, Tauri 2 and WebView2,
+`ChainsmokerNeko-Rust.exe` with the `web/` folder next to it). The Rust variant now has the
+automatic update: it asks the latest GitHub release (at most one query per hour), downloads
+the new zip, replaces its files and restarts. Note for the Rust zip 3.0.55 → 3.0.56: 3.0.55
+does not have the updater yet, so download 3.0.56 once by hand; later updates to 3.0.57 and
+above happen inside the app. The Rust variant keeps a separate profile
+(`%APPDATA%\ChainsmokerNeko-Rust`) and does not migrate Electron data; its portable mode
+depends on a build feature (`--features portable`) and the `web/index.html` folder is checked
+before the profile is created. On the Electron side, the arguments of the updater relaunch
+script are always quoted (an argument containing `&` or `|` no longer breaks the relaunch);
+the automatic restart after the built-in update stays the one fixed in 3.0.55. Both variants
+are maintained in parallel for a few versions. The portable Electron x64 zip was checked on a
+copy of the real profile in 3.0.54 and 3.0.55 and validated in real use in 3.0.52 (formerly
+3.0.49): the `setup.exe`, the other Windows builds and Linux are produced by CI but have not
+been exercised — Linux artifacts carry `.untested` in their file names.
 
 macOS is no longer distributed: the x64 and arm64 DMGs have not been built since 3.0.49.
 

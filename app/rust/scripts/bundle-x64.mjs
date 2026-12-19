@@ -68,8 +68,10 @@ const readme = `ChainsmokerNeko Rust v${version} (Windows x64, portable)
 1. Décompresse ce dossier où tu veux, puis lance ChainsmokerNeko-Rust.exe.
 2. Garde le dossier web/ à côté de l'exécutable : il contient l'interface.
 3. Données et profil WebView2 : %APPDATA%\\ChainsmokerNeko-Rust (séparés de la version Electron).
-4. Pas de mise à jour automatique : télécharge la nouvelle version depuis
-   https://github.com/Endymi0n74/ChainsmokerNeko/releases
+4. Mise à jour automatique : l'application vérifie les nouvelles versions sur
+   https://github.com/Endymi0n74/ChainsmokerNeko/releases et propose de les installer
+   (téléchargement, remplacement des fichiers du dossier puis redémarrage automatique).
+   Le profil ChainsmokerNeko-Rust (%APPDATA%) est conservé.
 5. Les données de la version Electron (%APPDATA%\\ChainsmokerNeko) ne sont pas migrées.
 6. Electron et la version Rust peuvent tourner en même temps : le second choisit un autre port
    local (64212 à 64226) si 64211 est déjà pris.
@@ -79,7 +81,9 @@ English
 1. Extract this folder where you want, then start ChainsmokerNeko-Rust.exe.
 2. Keep the web/ folder next to the executable: it holds the user interface.
 3. Data and WebView2 profile: %APPDATA%\\ChainsmokerNeko-Rust (separate from the Electron build).
-4. No automatic update: download the next version from the releases page above.
+4. Automatic update: the app checks for new versions on the releases page above and
+   offers to install them (download, replace the files of this folder, automatic restart).
+   The ChainsmokerNeko-Rust profile (%APPDATA%) is kept.
 5. Electron data (%APPDATA%\\ChainsmokerNeko) is not migrated.
 6. Electron and the Rust build can run at the same time: the second one picks another local port
    (64212 to 64226) when 64211 is already in use.

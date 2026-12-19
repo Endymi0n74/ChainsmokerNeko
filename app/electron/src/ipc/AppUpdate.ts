@@ -72,12 +72,13 @@ export function UpdateScriptPath(tempRoot: string, version: string, platform: No
 /**
  * Quotes one argument for a Windows command line (CommandLineToArgvW rules), so the
  * restarted application receives the same switches, for example `--user-data-dir=...`.
+ * Every argument is quoted, even without spaces: an unquoted `&`, `|`, `<`, `>` or `^`
+ * would be parsed as a cmd.exe operator in the generated batch line.
  *
  * @param argument - Raw argument of the current process command line.
- * @returns The argument, quoted only when needed.
+ * @returns The argument wrapped in double quotes.
  */
 export function QuoteWindowsArgument(argument: string): string {
-    if (argument.length > 0 && !/[\s"]/.test(argument)) return argument;
     let quoted = '"';
     let backslashes = 0;
     for (const char of argument) {

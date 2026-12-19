@@ -13,7 +13,7 @@ pristine de l'amont. Les paquets Windows et Linux sont construits par la CI à c
 et l'application installée se met à jour elle-même depuis les releases. Depuis la 3.0.55, une
 variante Windows Rust/Tauri est publiée en parallèle des paquets Electron.
 
-> **Statut** : projet abouti, mis en pause. La dernière release est la **3.0.55**.
+> **Statut** : projet abouti, mis en pause. La dernière release est la **3.0.56**.
 
 🇫🇷 Français · 🇬🇧 [English](README.en.md)
 
@@ -21,23 +21,27 @@ variante Windows Rust/Tauri est publiée en parallèle des paquets Electron.
 
 👉 **[Dernière release](https://github.com/Endymi0n74/ChainsmokerNeko/releases/latest)**
 
-La **3.0.55** est la dernière release publiée.
+La **3.0.56** est la dernière release publiée.
 
 | Plateforme | Paquets | État |
 |---|---|---|
 | Windows 10/11 x64 · ia32 · arm64 | `.zip` portable ou `setup.exe` (NSIS) | zip portable x64 validé en usage réel (3.0.52) et contrôlé sur une copie du profil (3.0.54, 3.0.55) ; autres non testés |
-| Windows 10/11 x64 · variante Rust/Tauri | `ChainsmokerNeko-Rust-v3.0.55-win32-x64.zip` portable | variante publiée en parallèle ; zip contrôlé localement (profil séparé, sans migration ni mise à jour automatique) |
+| Windows 10/11 x64 · variante Rust/Tauri | `ChainsmokerNeko-Rust-v3.0.56-win32-x64.zip` portable | variante publiée en parallèle ; zip 3.0.56 contrôlé en sandbox (démarrage, profil séparé, sans migration) ; mise à jour automatique à partir de la 3.0.56 |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | non testé |
 
-La 3.0.55 embarque neuf artefacts : les huit paquets Electron habituels et un zip portable
-pour la variante Rust/Tauri (`ChainsmokerNeko-Rust-v3.0.55-win32-x64.zip`, Tauri 2 et WebView2,
-exécutable `ChainsmokerNeko-Rust.exe` avec le dossier `web/` à côté). Elle corrige le redémarrage
-après la mise à jour intégrée : le script Windows supprimait son propre fichier batch avant la
-relance, si bien que l'application ne redémarrait pas. Pour la mise à jour 3.0.54 → 3.0.55
-seulement, l'ancien script est encore utilisé : rouvre l'application une fois à la main ; les
-mises à jour suivantes redémarrent seules. La variante Rust garde un profil séparé
-(`%APPDATA%\ChainsmokerNeko-Rust`), ne migre pas les données Electron et n'a pas de mise à jour
-automatique : télécharge le zip à chaque version. Les deux variantes sont maintenues en
+La 3.0.56 embarque neuf artefacts : les huit paquets Electron habituels et un zip portable
+pour la variante Rust/Tauri (`ChainsmokerNeko-Rust-v3.0.56-win32-x64.zip`, Tauri 2 et WebView2,
+exécutable `ChainsmokerNeko-Rust.exe` avec le dossier `web/` à côté). La variante Rust a
+désormais la mise à jour automatique : elle interroge la dernière release GitHub (une requête
+par heure au maximum), télécharge le nouveau zip, remplace ses fichiers puis redémarre. À noter
+pour le zip Rust 3.0.55 → 3.0.56 : la 3.0.55 n'a pas encore l'updater, donc télécharge la
+3.0.56 une fois à la main ; les mises à jour suivantes vers 3.0.57 et au-delà se font dans
+l'application. La variante Rust garde un profil séparé (`%APPDATA%\ChainsmokerNeko-Rust`) et ne
+migre pas les données Electron ; son mode portable dépend d'une option de compilation
+(`--features portable`) et le dossier `web/index.html` est vérifié avant de créer le profil.
+Côté Electron, les arguments du script de relance de l'updater sont toujours entre guillemets
+(un argument contenant `&` ou `|` ne casse plus la relance) ; le redémarrage automatique après
+mise à jour intégrée reste celui corrigé en 3.0.55. Les deux variantes sont maintenues en
 parallèle pendant quelques versions. Le zip portable Electron x64 a été contrôlé sur une copie
 du profil réel en 3.0.54 et 3.0.55 et validé en usage réel en 3.0.52 (auparavant 3.0.49) :
 le `setup.exe`, les autres builds Windows et Linux sont produits par la CI mais n'ont pas été

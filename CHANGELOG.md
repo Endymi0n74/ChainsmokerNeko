@@ -3,6 +3,48 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.56] - 2026-12-19
+
+### Ajouté
+
+- **Mise à jour automatique de la variante Rust/Tauri** : `AppUpdate::Check` interroge la dernière
+  release GitHub du dépôt `Endymi0n74/ChainsmokerNeko` (une requête par heure au maximum, résultat
+  mémorisé, échecs compris) et propose l'installation quand une version plus récente existe.
+  `AppUpdate::DownloadAndInstall` télécharge `ChainsmokerNeko-Rust-v<version>-win32-x64.zip` avec
+  les outils natifs de Windows (`curl.exe`, extraction `tar.exe` avec repli PowerShell), vérifie
+  le contenu (`ChainsmokerNeko-Rust.exe`, `web/index.html`), remplace les fichiers du dossier de
+  l'exécutable avec un script batch écrit hors du dossier temporaire supprimé (création
+  exclusive, chemins passés par des variables d'environnement pour les dossiers accentués ou
+  contenant `%`, relances tant que l'ancien exécutable est verrouillé, arguments d'origine entre
+  guillemets, auto-suppression), puis relance l'application. Le profil
+  `%APPDATA%\ChainsmokerNeko-Rust` est conservé ; seuls les builds portables installent une mise
+  à jour. Si le téléchargement ou l'extraction échoue, un message d'erreur (`Error: …`) s'affiche
+  dans l'application, qui reste ouverte ; si la copie des fichiers échoue après 20 essais,
+  l'ancienne version redémarre et le détail est écrit dans
+  `%TEMP%\chainsmokerneko-rust-update-<version>.log`.
+- **À noter pour le zip Rust 3.0.55 → 3.0.56** : la 3.0.55 n'a pas encore l'updater ; télécharge
+  la 3.0.56 une fois à la main (extraire le nouveau zip). Les mises à jour suivantes vers 3.0.57
+  et au-delà se font automatiquement depuis l'application.
+
+### Corrigé
+
+- **Variante Rust : mode portable explicite et démarrage plus robuste** : le mode portable (front
+  `web/` à côté de l'exécutable, profil `%APPDATA%\ChainsmokerNeko-Rust`) dépend désormais d'une
+  option de compilation (`--features portable`, utilisée par la CI et le zip publié) et non plus
+  de la simple présence du dossier `web`. Le fichier `web/index.html` est vérifié avant de créer
+  les dossiers WebView2 ; sans lui, l'erreur de démarrage est écrite dans le `diagnostics.log`
+  du profil, sans créer de dossier WebView2. Le mode (`portable` ou `development`) est inscrit dans
+  le journal de démarrage.
+- **Empaquetage Rust** : l'exécutable du zip doit porter un marqueur de build portable ; le
+  script d'empaquetage vérifie le contenu du zip (`ChainsmokerNeko-Rust.exe`, `web/index.html`,
+  `LISEZMOI.txt`) et sa taille, et nettoie son dossier de préparation temporaire. Identifiant
+  Tauri `com.chainsmokerneko.rust`.
+- **Mise à jour Electron : arguments toujours entre guillemets** : dans le script batch de
+  relance, un argument sans espace contenant `&`, `|`, `<`, `>` ou `^` (par exemple `--foo=a&b`)
+  pouvait être interprété comme un opérateur par `cmd.exe` et casser la relance ; tous les
+  arguments sont désormais entre guillemets (comme dans la variante Rust), les `%` restant
+  doublés.
+
 ## [3.0.55] - 2026-12-19
 
 ### Corrigé
