@@ -35,8 +35,6 @@ import * as Common from './decorators/Common';
 @Common.ImageAjax(true)
 export default class extends DecoratableMangaScraper {
 
-    private readonly apiURL = 'https://api.templetoons.com/api/';
-
     public constructor() {
         super('templescan', 'TempleScan', 'https://templetoons.com', Tags.Media.Manga, Tags.Media.Manhwa, Tags.Media.Manhua, Tags.Language.English, Tags.Source.Scanlator);
     }

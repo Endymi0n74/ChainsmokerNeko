@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CancelFfmpegDownload, CheckFfmpeg, HasFfmpegBridge, StartFfmpegDownload, SubscribeFfmpegEvents } from './Ffmpeg';
+import { CancelFfmpegDownload, CheckFfmpeg, ChooseFfmpegFolder, HasFfmpegBridge, ListFfmpegMedia, OpenFfmpegFolder, StartFfmpegDownload, SubscribeFfmpegEvents } from './Ffmpeg';
 import { Ffmpeg as FfmpegChannels } from '../../../../app/src/ipc/Channels';
 
 type Listener = (event: unknown, ...args: unknown[]) => void;
@@ -68,6 +68,77 @@ describe('ffmpeg IPC bridge', () => {
         await expect(CheckFfmpeg()).rejects.toMatchObject({ code: 'FFMPEG_UNAVAILABLE', message: 'Statut ffmpeg indisponible : ffmpeg introuvable' });
         await expect(StartFfmpegDownload('fr-1', 'https://cdn/video.mp4', 'FRAnime/x', 'x.mp4')).rejects.toMatchObject({ code: 'FFMPEG_ERROR' });
         await expect(CancelFfmpegDownload('fr-1')).resolves.toBeUndefined();
+        await expect(OpenFfmpegFolder('')).rejects.toMatchObject({ code: 'FFMPEG_ERROR' });
+    });
+
+    it('opens the download folder through the IPC channel', async () => {
+        const invocations: { channel: string; args: unknown[] }[] = [];
+        SetIpc({
+            invoke: async (channel: string, ...args: unknown[]) => {
+                invocations.push({ channel, args });
+                return null;
+            },
+            on: () => undefined
+        });
+        await OpenFfmpegFolder('FRAnime/Naruto/Saison 1');
+        await OpenFfmpegFolder();
+        expect(invocations).toEqual([
+            { channel: FfmpegChannels.App.OpenFolder, args: [ 'FRAnime/Naruto/Saison 1' ] },
+            { channel: FfmpegChannels.App.OpenFolder, args: [ '' ] }
+        ]);
+    });
+
+    it('chooses the download folder through the IPC channel', async () => {
+        const invocations: { channel: string; args: unknown[] }[] = [];
+        SetIpc({
+            invoke: async (channel: string, ...args: unknown[]) => {
+                invocations.push({ channel, args });
+                return { cancelled: false, downloadDirectory: 'D:/Videos/Anime' };
+            },
+            on: () => undefined
+        });
+        await expect(ChooseFfmpegFolder()).resolves.toEqual({ cancelled: false, downloadDirectory: 'D:/Videos/Anime' });
+        expect(invocations).toEqual([ { channel: FfmpegChannels.App.ChooseFolder, args: [] } ]);
+        SetIpc({
+            invoke: async () => ({ cancelled: true }),
+            on: () => undefined
+        });
+        await expect(ChooseFfmpegFolder()).rejects.toMatchObject({ code: 'FFMPEG_ERROR', message: 'Réponse du choix de dossier invalide.' });
+        SetIpc({
+            invoke: async () => {
+                throw new Error('dialogue indisponible');
+            },
+            on: () => undefined
+        });
+        await expect(ChooseFfmpegFolder()).rejects.toMatchObject({ code: 'FFMPEG_ERROR', message: 'Choix du dossier : dialogue indisponible' });
+    });
+
+    it('lists saved videos through the IPC channel', async () => {
+        const invocations: { channel: string; args: unknown[] }[] = [];
+        const files = [
+            { path: 'D:/Videos/FRAnime/Naruto/Saison 1/S01E01.mp4', name: 'S01E01.mp4', size: 1234, folder: 'D:/Videos/FRAnime/Naruto/Saison 1' }
+        ];
+        SetIpc({
+            invoke: async (channel: string, ...args: unknown[]) => {
+                invocations.push({ channel, args });
+                return { files };
+            },
+            on: () => undefined
+        });
+        await expect(ListFfmpegMedia()).resolves.toEqual(files);
+        expect(invocations).toEqual([ { channel: FfmpegChannels.App.ListMedia, args: [] } ]);
+        SetIpc({
+            invoke: async () => ({ files: [ { path: 1 } ] }),
+            on: () => undefined
+        });
+        await expect(ListFfmpegMedia()).rejects.toMatchObject({ code: 'FFMPEG_ERROR', message: 'Réponse de liste des vidéos invalide.' });
+        SetIpc({
+            invoke: async () => {
+                throw new Error('lecture impossible');
+            },
+            on: () => undefined
+        });
+        await expect(ListFfmpegMedia()).rejects.toMatchObject({ code: 'FFMPEG_ERROR', message: 'Liste des vidéos : lecture impossible' });
     });
 
     it('dispatches progress and completion events until unsubscribed', () => {

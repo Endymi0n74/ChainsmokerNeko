@@ -168,7 +168,12 @@ describe('filemoon extractor', () => {
             label: '1080p',
             height: 1080,
             sizeBytes: 4567,
-            mimeType: 'video/mp4'
+            mimeType: 'video/mp4',
+            variants: [
+                { url: 'https://cdn.filemoon.example/1080.mp4?token=abc', kind: 'mp4', label: '1080p', height: 1080, bandwidth: 3500000, sizeBytes: 4567, mimeType: 'video/mp4' },
+                { url: 'https://cdn.filemoon.example/720.mp4', kind: 'mp4', label: '720p', height: 720, bandwidth: 1800000, sizeBytes: 2222, mimeType: 'video/mp4' },
+                { url: 'https://cdn.filemoon.example/480.mp4', kind: 'mp4', label: '480p', height: 480, bandwidth: 800000, sizeBytes: 1111, mimeType: 'video/mp4' }
+            ]
         });
         const paths = mock.calls.map(call => new URL(call.url).pathname);
         expect(paths).toEqual([

@@ -22,11 +22,24 @@ export interface FfmpegCompletion {
     cancelled: boolean;
     outputPath?: string;
     error?: string;
+    retryable?: boolean;
 }
 
 export interface FfmpegStartResult {
     id: string;
     outputPath: string;
+}
+
+export interface FfmpegFolderResult {
+    cancelled: boolean;
+    downloadDirectory: string;
+}
+
+export interface FfmpegMediaFile {
+    path: string;
+    name: string;
+    size: number;
+    folder: string;
 }
 
 interface IpcRendererLike {
@@ -98,6 +111,46 @@ export async function CancelFfmpegDownload(id: string): Promise<void> {
     } catch {
         // nothing to cancel when the variant has no handler
     }
+}
+
+export async function OpenFfmpegFolder(folder = ''): Promise<void> {
+    await InvokeIpc<unknown>(FfmpegChannels.App.OpenFolder, 'FFMPEG_ERROR', 'Ouverture du dossier : ', folder);
+}
+
+export async function ChooseFfmpegFolder(): Promise<FfmpegFolderResult> {
+    const result = await InvokeIpc<unknown>(FfmpegChannels.App.ChooseFolder, 'FFMPEG_ERROR', 'Choix du dossier : ');
+    if (!result || typeof result !== 'object') {
+        throw new FranimeError('Réponse du choix de dossier invalide.', 'FFMPEG_ERROR');
+    }
+    const folder = result as Partial<FfmpegFolderResult>;
+    if (typeof folder.cancelled !== 'boolean' || typeof folder.downloadDirectory !== 'string') {
+        throw new FranimeError('Réponse du choix de dossier invalide.', 'FFMPEG_ERROR');
+    }
+    return folder as FfmpegFolderResult;
+}
+
+export async function ListFfmpegMedia(): Promise<FfmpegMediaFile[]> {
+    const result = await InvokeIpc<unknown>(FfmpegChannels.App.ListMedia, 'FFMPEG_ERROR', 'Liste des vidéos : ');
+    const files = result && typeof result === 'object' ? (result as { files?: unknown }).files : undefined;
+    if (!Array.isArray(files)) {
+        throw new FranimeError('Réponse de liste des vidéos invalide.', 'FFMPEG_ERROR');
+    }
+    const valid = files.every(entry => {
+        if (!entry || typeof entry !== 'object') {
+            return false;
+        }
+        const file = entry as Partial<FfmpegMediaFile>;
+        return typeof file.path === 'string'
+            && typeof file.name === 'string'
+            && typeof file.folder === 'string'
+            && typeof file.size === 'number'
+            && Number.isFinite(file.size)
+            && file.size >= 0;
+    });
+    if (!valid) {
+        throw new FranimeError('Réponse de liste des vidéos invalide.', 'FFMPEG_ERROR');
+    }
+    return files as FfmpegMediaFile[];
 }
 
 const progressListeners = new Set<(progress: FfmpegProgress) => void>();

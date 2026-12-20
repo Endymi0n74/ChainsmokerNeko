@@ -190,7 +190,7 @@ const readme = `ChainsmokerNeko Rust v${version} (Windows x64, portable)
 1. Décompresse ce dossier où tu veux, puis lance ChainsmokerNeko-Rust.exe.
 2. Garde le dossier web/ et ffmpeg.exe à côté de l'exécutable : web/ contient l'interface et ffmpeg.exe sert au téléchargement des vidéos (page FRAnime).
 3. Données et profil WebView2 : %APPDATA%${WindowsSeparator}ChainsmokerNeko-Rust (séparés de la version Electron).
-4. Téléchargements FRAnime : les vidéos sont enregistrées dans Téléchargements${WindowsSeparator}ChainsmokerNeko (ou dans le dossier défini par CHAINSMOKERNEKO_DOWNLOAD_DIR).
+4. Téléchargements FRAnime : les vidéos sont enregistrées dans Téléchargements${WindowsSeparator}ChainsmokerNeko, ou dans le dossier choisi dans la page FRAnime avec « Choisir le dossier… » (mémorisé dans le profil), sinon dans le dossier défini par CHAINSMOKERNEKO_DOWNLOAD_DIR. Les vidéos enregistrées se lisent dans l'application (bouton « Lire »).
 5. Mise à jour automatique : l'application vérifie les nouvelles versions sur
    https://github.com/Endymi0n74/ChainsmokerNeko/releases et propose de les installer
    (téléchargement, remplacement des fichiers du dossier puis redémarrage automatique).
@@ -205,7 +205,7 @@ English
 1. Extract this folder where you want, then start ChainsmokerNeko-Rust.exe.
 2. Keep the web/ folder and ffmpeg.exe next to the executable: web/ holds the user interface and ffmpeg.exe is used for video downloads (FRAnime page).
 3. Data and WebView2 profile: %APPDATA%${WindowsSeparator}ChainsmokerNeko-Rust (separate from the Electron build).
-4. FRAnime downloads are saved in Downloads${WindowsSeparator}ChainsmokerNeko (or in the folder set by CHAINSMOKERNEKO_DOWNLOAD_DIR).
+4. FRAnime downloads are saved in Downloads${WindowsSeparator}ChainsmokerNeko, or in the folder chosen on the FRAnime page with “Choisir le dossier…” (remembered in the profile), otherwise in the folder set by CHAINSMOKERNEKO_DOWNLOAD_DIR. Saved videos can be played inside the app (Lire button).
 5. Automatic update: the app checks for new versions on the releases page above and
    offers to install them (download, replace the files of this folder, automatic restart).
    The ChainsmokerNeko-Rust profile (%APPDATA%) is kept.

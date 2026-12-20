@@ -16,7 +16,7 @@ prochaines releases ne contiennent plus que le zip Rust/Tauri (la 3.0.56 reste l
 release avec les paquets Electron). Le zip Rust/Tauri installé se met à jour lui-même depuis
 les releases.
 
-> **Statut** : projet abouti, mis en pause. La dernière release est la **3.0.56**.
+> **Statut** : projet abouti, mis en pause. La dernière release est la **3.0.57**.
 
 🇫🇷 Français · 🇬🇧 [English](README.en.md)
 
@@ -24,28 +24,28 @@ les releases.
 
 👉 **[Dernière release](https://github.com/Endymi0n74/ChainsmokerNeko/releases/latest)**
 
-La **3.0.56** est la dernière release publiée.
+La **3.0.57** est la dernière release publiée.
 
 | Plateforme | Paquet | État |
 |---|---|---|
-| Windows 10/11 x64 · variante Rust/Tauri | `ChainsmokerNeko-Rust-v3.0.56-win32-x64.zip` portable | seule cible des évolutions et seule variante publiée dans les prochaines releases ; zip 3.0.56 contrôlé en sandbox (démarrage, profil séparé, sans migration) ; mise à jour automatique à partir de la 3.0.56 |
+| Windows 10/11 x64 · variante Rust/Tauri | `ChainsmokerNeko-Rust-v3.0.57-win32-x64.zip` portable | seule cible des évolutions et seule variante publiée ; mise à jour automatique dans l'application à partir de la 3.0.56 |
 
 Les paquets Electron Windows et Linux ne sont plus construits ni publiés : la 3.0.56 reste
 disponible avec ses neuf artefacts (les huit paquets Electron et le zip Rust) et les
 installations Electron restent en 3.0.56, leur mise à jour automatique n'ayant plus d'archive
 Electron à télécharger dans les prochaines releases.
 
-La variante Rust/Tauri (`ChainsmokerNeko-Rust-v3.0.56-win32-x64.zip`, Tauri 2 et WebView2,
+La variante Rust/Tauri (`ChainsmokerNeko-Rust-v3.0.57-win32-x64.zip`, Tauri 2 et WebView2,
 exécutable `ChainsmokerNeko-Rust.exe` avec le dossier `web/` à côté) a la mise à jour
 automatique : elle interroge la dernière release GitHub (une requête par heure au maximum),
-télécharge le nouveau zip, remplace ses fichiers puis redémarre. À noter pour le zip Rust
-3.0.55 → 3.0.56 : la 3.0.55 n'a pas encore l'updater, donc télécharge la 3.0.56 une fois à la
-main ; les mises à jour suivantes vers 3.0.57 et au-delà se font dans l'application. La
+télécharge le nouveau zip, remplace ses fichiers puis redémarre. Les mises à jour depuis la
+3.0.56 se font dans l'application ; seule la 3.0.55, qui n'a pas encore l'updater, demande un
+téléchargement manuel une fois. La
 variante Rust garde un profil séparé (`%APPDATA%\ChainsmokerNeko-Rust`) et ne migre pas les
 données Electron ; son mode portable dépend d'une option de compilation (`--features portable`)
 et le dossier `web/index.html` est vérifié avant de créer le profil. La page **FRAnime** de la
-variante Rust résout les lecteurs `uqload`, `filemoon` et `sendvid` et télécharge les vidéos avec
-le `ffmpeg.exe` embarqué dans le zip.
+variante Rust résout les lecteurs `uqload`, `filemoon`, `sendvid` et `vidmoly` et télécharge les
+vidéos avec le `ffmpeg.exe` embarqué dans le zip ; quand un lecteur expose plusieurs variantes (1080p, 720p, 480p, etc.), la page propose le choix de la qualité avec la taille estimée. Le dossier de destination se choisit dans la page (« Choisir le dossier… », mémorisé dans le profil) et les vidéos enregistrées se lisent dans l'application (bouton « Lire », lecteur intégré).
 
 macOS n'est plus distribué : les DMG x64 et arm64 ne sont plus construits depuis la 3.0.49.
 

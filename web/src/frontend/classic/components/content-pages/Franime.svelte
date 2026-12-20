@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount } from 'svelte';
+    import { onMount, tick } from 'svelte';
     import { fade } from 'svelte/transition';
     import { Button, Tag, Tile } from 'carbon-components-svelte';
 
@@ -10,8 +10,11 @@
         ResolveEpisodeStream
     } from '../../../../engine/franime';
     import type {
+        FfmpegMediaFile,
         FranimeAnime,
         FranimeEpisode,
+        FranimeQueueItem,
+        FranimeQueueRequest,
         FranimeSeason,
         ResolvedStream
     } from '../../../../engine/franime';
@@ -31,11 +34,29 @@
     let resolving = $state(false);
     let resolveError = $state('');
     let resolved = $state<ResolvedStream | null>(null);
+    let selectedVariantIndex = $state(0);
+    let queueNotice = $state('');
+    let folderError = $state('');
+    let folderNotice = $state('');
+    let choosingFolder = $state(false);
+    let refreshingMedia = $state(false);
+    let playingItem = $state<PlaybackItem | null>(null);
+    let playerError = $state('');
+    let playerDialog = $state<HTMLDivElement | null>(null);
+    let lastFocused: HTMLElement | null = null;
+
+    interface PlaybackItem {
+        id: string;
+        title: string;
+        outputPath: string;
+    }
 
     const ffmpegStatus = $derived(FranimeDownloads.status);
     const ffmpegChecked = $derived(FranimeDownloads.checked);
     const bridgeAvailable = $derived(FranimeDownloads.bridgeAvailable);
-    const download = $derived(FranimeDownloads.download);
+    const queueItems = $derived(FranimeDownloads.items);
+    const mediaFiles = $derived(FranimeDownloads.mediaFiles);
+    const canDownload = $derived(bridgeAvailable && ffmpegStatus?.available === true);
 
     const filteredAnimes = $derived.by(() => {
         const needle = query.trim().toLowerCase();
@@ -55,17 +76,18 @@
     const players = $derived<string[]>(selectedEpisode?.lang?.[selectedLang]?.lecteurs ?? []);
     const selectedPlayer = $derived<string>(players[selectedPlayerIndex] ?? '');
     const canResolve = $derived(!resolving && !!selectedAnime && !!selectedEpisode && !!selectedLang && IsSupportedPlayer(selectedPlayer));
-    const progressPercent = $derived.by(() => {
-        const bytes = download?.progress?.bytes;
-        const total = download?.totalBytes;
-        if (bytes === undefined || !total || total <= 0) {
-            return null;
-        }
-        return Math.min(100, Math.round(bytes / total * 100));
-    });
+    const variants = $derived(resolved?.variants ?? []);
+    const selectedVariant = $derived(variants[selectedVariantIndex] ?? null);
+    const activeURL = $derived(selectedVariant ? selectedVariant.url : resolved?.url ?? '');
+    const activeLabel = $derived(selectedVariant ? selectedVariant.label : resolved?.label);
+    const activeHeight = $derived(selectedVariant ? selectedVariant.height : resolved?.height);
+    const activeSize = $derived(selectedVariant ? selectedVariant.sizeBytes : resolved?.sizeBytes);
+    const activeEstimated = $derived(selectedVariant ? selectedVariant.estimatedSize === true : resolved?.estimatedSize === true);
+    const activeQualityLabel = $derived(activeHeight !== undefined ? `${activeHeight}p` : activeLabel);
 
     onMount(() => {
         FranimeDownloads.Initialize();
+        void RefreshMedia();
         void LoadCatalog();
     });
 
@@ -132,8 +154,10 @@
         resolving = true;
         resolveError = '';
         resolved = null;
+        selectedVariantIndex = 0;
         try {
             resolved = await ResolveEpisodeStream(selectedAnime.id, selectedSeasonIndex, selectedEpisodeIndex, selectedLang, selectedPlayerIndex);
+            selectedVariantIndex = 0;
         } catch (error) {
             resolveError = ErrorMessage(error);
         } finally {
@@ -149,19 +173,226 @@
     function TargetFileName(): string {
         const season = String(selectedSeasonIndex + 1).padStart(2, '0');
         const episode = String(selectedEpisodeIndex + 1).padStart(2, '0');
-        const suffix = [ selectedLang.toUpperCase(), resolved?.host ?? 'flux' ].filter(Boolean).join(' - ');
+        const suffix = [ selectedLang.toUpperCase(), resolved?.host ?? 'flux', activeQualityLabel ].filter(Boolean).join(' - ');
         return `S${season}E${episode} - ${suffix}.mp4`;
     }
 
-    async function StartDownload(): Promise<void> {
-        if (!resolved || download?.running) {
-            return;
-        }
-        await FranimeDownloads.Start(resolved.url, TargetFolder(), TargetFileName(), resolved.sizeBytes);
+    function SelectVariant(index: number): void {
+        selectedVariantIndex = index;
     }
 
-    async function CancelDownload(): Promise<void> {
-        await FranimeDownloads.Cancel();
+    async function EnqueueResolved(): Promise<void> {
+        if (!resolved || !selectedAnime || !activeURL) {
+            return;
+        }
+        const added = FranimeDownloads.Enqueue([ {
+            animeId: selectedAnime.id,
+            animeTitle: selectedAnime.title,
+            seasonIndex: selectedSeasonIndex,
+            episodeIndex: selectedEpisodeIndex,
+            episodeTitle: selectedEpisode?.title,
+            lang: selectedLang,
+            playerIndex: selectedPlayerIndex,
+            playerName: resolved.host,
+            folder: TargetFolder(),
+            fileName: TargetFileName(),
+            url: activeURL,
+            sizeBytes: activeSize,
+            qualityHeight: activeHeight,
+            qualityLabel: activeQualityLabel
+        } ]);
+        queueNotice = added > 0 ? 'Épisode ajouté à la file.' : 'Cet épisode est déjà dans la file.';
+    }
+
+    function EnqueueSeason(): void {
+        if (!selectedAnime) {
+            return;
+        }
+        const list = seasons[selectedSeasonIndex]?.episodes ?? [];
+        if (list.length === 0) {
+            queueNotice = 'Aucun épisode à ajouter pour cette saison.';
+            return;
+        }
+        const seasonNumber = String(selectedSeasonIndex + 1).padStart(2, '0');
+        const folder = `FRAnime/${selectedAnime.title}/Saison ${selectedSeasonIndex + 1}`;
+        const qualityHeight = resolved ? activeHeight : undefined;
+        const qualityLabel = resolved ? activeQualityLabel : undefined;
+        const requests: FranimeQueueRequest[] = [];
+        let skipped = 0;
+        list.forEach((episode, index) => {
+            const langs = Object.keys(episode.lang ?? {});
+            const lang = langs.includes(selectedLang) ? selectedLang : langs.includes('vf') ? 'vf' : langs[0] ?? '';
+            const lecteurs = lang ? episode.lang?.[lang]?.lecteurs ?? [] : [];
+            const playerIndex = lecteurs.findIndex(player => IsSupportedPlayer(player));
+            if (!lang || playerIndex < 0) {
+                skipped += 1;
+                return;
+            }
+            const player = lecteurs[playerIndex].trim().toLowerCase();
+            const episodeNumber = String(index + 1).padStart(2, '0');
+            const qualitySuffix = qualityLabel ? ` - ${qualityLabel}` : '';
+            requests.push({
+                animeId: selectedAnime.id,
+                animeTitle: selectedAnime.title,
+                seasonIndex: selectedSeasonIndex,
+                episodeIndex: index,
+                episodeTitle: episode.title,
+                lang,
+                playerIndex,
+                playerName: player,
+                folder,
+                fileName: `S${seasonNumber}E${episodeNumber} - ${lang.toUpperCase()} - ${player}${qualitySuffix}.mp4`,
+                qualityHeight,
+                qualityLabel
+            });
+        });
+        const added = FranimeDownloads.Enqueue(requests);
+        const skippedText = skipped > 0 ? ` (${skipped} sans lecteur supporté)` : '';
+        if (added > 0) {
+            const plural = added > 1 ? 's' : '';
+            queueNotice = `${added} épisode${plural} ajouté${plural} à la file${skippedText}.`;
+        } else if (skipped > 0) {
+            queueNotice = `Aucun épisode ajouté : ${skipped} sans lecteur supporté.`;
+        } else {
+            queueNotice = 'Les épisodes de cette saison sont déjà dans la file.';
+        }
+    }
+
+    async function CancelActive(): Promise<void> {
+        await FranimeDownloads.CancelActive();
+    }
+
+    async function OpenFolder(folder: string): Promise<void> {
+        folderError = '';
+        try {
+            await FranimeDownloads.OpenFolder(folder);
+        } catch (error) {
+            folderError = ErrorMessage(error);
+        }
+    }
+
+    async function ChooseFolder(): Promise<void> {
+        if (choosingFolder) {
+            return;
+        }
+        choosingFolder = true;
+        folderError = '';
+        folderNotice = '';
+        try {
+            const result = await FranimeDownloads.ChooseFolder();
+            if (!result.cancelled) {
+                folderNotice = 'Dossier de destination enregistré.';
+            }
+        } catch (error) {
+            folderError = ErrorMessage(error);
+        } finally {
+            choosingFolder = false;
+        }
+    }
+
+    async function RefreshMedia(): Promise<void> {
+        if (refreshingMedia) {
+            return;
+        }
+        refreshingMedia = true;
+        try {
+            await FranimeDownloads.RefreshMedia();
+        } finally {
+            refreshingMedia = false;
+        }
+    }
+
+    function OpenPlayer(id: string, title: string, outputPath: string): void {
+        if (!outputPath) {
+            return;
+        }
+        playerError = '';
+        lastFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        playingItem = { id, title, outputPath };
+    }
+
+    function PlayItem(item: FranimeQueueItem): void {
+        if (!item.outputPath) {
+            return;
+        }
+        const episode = EpisodeLabel(item);
+        const title = `${episode} · ${item.animeTitle}${item.episodeTitle ? ` — ${item.episodeTitle}` : ''}`;
+        OpenPlayer(item.id, title, item.outputPath);
+    }
+
+    function PlayMediaFile(file: FfmpegMediaFile): void {
+        OpenPlayer(file.path, file.name, file.path);
+    }
+
+    function ClosePlayer(): void {
+        playingItem = null;
+        playerError = '';
+    }
+
+    function MediaURL(path: string): string {
+        return `${location.origin}/franime/media?path=${encodeURIComponent(path)}`;
+    }
+
+    function ParentFolder(path: string): string {
+        const parent = path.replace(/[\\/][^\\/]*$/, '');
+        return /^[A-Za-z]:$/.test(parent) ? `${parent}\\` : parent;
+    }
+
+    $effect(() => {
+        if (!playingItem) {
+            return;
+        }
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        void tick().then(() => playerDialog?.focus());
+        const handler = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                ClosePlayer();
+            }
+        };
+        document.addEventListener('keydown', handler);
+        return () => {
+            document.removeEventListener('keydown', handler);
+            document.body.style.overflow = previousOverflow;
+            lastFocused?.focus();
+        };
+    });
+
+    function EpisodeLabel(item: FranimeQueueItem): string {
+        const season = String(item.seasonIndex + 1).padStart(2, '0');
+        const episode = String(item.episodeIndex + 1).padStart(2, '0');
+        return `S${season}E${episode}`;
+    }
+
+    function QueuePercent(item: FranimeQueueItem): number | null {
+        const bytes = item.progress?.bytes;
+        if (bytes === undefined || !item.totalBytes || item.totalBytes <= 0) {
+            return null;
+        }
+        return Math.min(100, Math.round(bytes / item.totalBytes * 100));
+    }
+
+    function QueueQualityLabel(item: FranimeQueueItem): string {
+        return item.qualityLabel ?? (item.qualityHeight !== undefined ? `${item.qualityHeight}p` : '');
+    }
+
+    function QueueStatusLabel(item: FranimeQueueItem): string {
+        switch (item.status) {
+            case 'queued':
+                return 'En attente';
+            case 'resolving':
+                return item.attempt > 1
+                    ? `Nouvelle tentative ${item.attempt} / ${item.maxAttempts} : résolution d'une nouvelle URL…`
+                    : 'Résolution du flux…';
+            case 'downloading':
+                return item.attempt > 1 ? `Téléchargement (tentative ${item.attempt} / ${item.maxAttempts})` : 'Téléchargement';
+            case 'done':
+                return 'Terminé';
+            case 'cancelled':
+                return 'Annulé';
+            case 'failed':
+                return 'Échec';
+        }
     }
 
     function PosterURL(anime: FranimeAnime): string | undefined {
@@ -230,7 +461,8 @@
         </div>
         <p>
             Catalogue, épisodes et résolution des flux des lecteurs <strong>uqload</strong>,
-            <strong>filemoon</strong> et <strong>sendvid</strong>, puis téléchargement avec le ffmpeg embarqué.
+            <strong>filemoon</strong>, <strong>sendvid</strong> et <strong>vidmoly</strong>, puis téléchargement avec le ffmpeg embarqué.
+            Choisis le dossier de destination et lis les vidéos enregistrées dans le lecteur intégré.
         </p>
         {#if ffmpegChecked && ffmpegStatus}
             {#if ffmpegStatus.available}
@@ -243,6 +475,20 @@
             {:else}
                 <p class="meta">Téléchargement indisponible hors variante Rust (résolution disponible).</p>
             {/if}
+        {/if}
+        {#if ffmpegChecked && bridgeAvailable && ffmpegStatus}
+            <div class="actions">
+                <Button size="small" kind="secondary" disabled={choosingFolder} onclick={ChooseFolder}>
+                    {choosingFolder ? 'Choix du dossier…' : 'Choisir le dossier…'}
+                </Button>
+                <Button size="small" kind="ghost" onclick={() => OpenFolder('')}>Ouvrir le dossier de destination</Button>
+            </div>
+        {/if}
+        {#if folderNotice}
+            <p class="meta">{folderNotice}</p>
+        {/if}
+        {#if folderError}
+            <p class="notice error">{folderError}</p>
         {/if}
     </Tile>
 
@@ -311,7 +557,12 @@
                     {#if episodes.length === 0}
                         <p class="meta">Aucun épisode dans cette saison.</p>
                     {:else}
-                        <h5>Épisodes</h5>
+                        <div class="actions">
+                            <h5>Épisodes</h5>
+                            <Button size="small" kind="secondary" disabled={!canDownload} onclick={EnqueueSeason}>
+                                Ajouter la saison à la file
+                            </Button>
+                        </div>
                         <div class="episodes">
                             {#each episodes as _episode, index (index)}
                                 <button type="button" class="chip small" class:active={selectedEpisodeIndex === index} onclick={() => PickEpisode(index)}>
@@ -375,12 +626,22 @@
                         <h5>Flux résolu</h5>
                         <p class="meta">
                             Hébergeur : <strong>{resolved.host}</strong>
-                            {#if resolved.label && resolved.label !== `${resolved.height}p`}· {resolved.label}{/if}
-                            {#if resolved.height}· {resolved.height}p{/if}
+                            {#if activeLabel && activeLabel !== `${activeHeight}p`}· {activeLabel}{/if}
+                            {#if activeHeight}· {activeHeight}p{/if}
                             · {resolved.kind.toUpperCase()}
-                            {#if resolved.sizeBytes}· {FormatBytes(resolved.sizeBytes)}{/if}
+                            {#if activeSize}· {activeEstimated ? '≈ ' : ''}{FormatBytes(activeSize)}{#if activeEstimated} (estimée){/if}{/if}
                         </p>
-                        <code class="stream-url">{resolved.url}</code>
+                        {#if variants.length > 1}
+                            <h5>Qualité</h5>
+                            <div class="chips">
+                                {#each variants as variant, index (variant.url)}
+                                    <button type="button" class="chip" class:active={selectedVariantIndex === index} onclick={() => SelectVariant(index)}>
+                                        {variant.label}{#if variant.sizeBytes} · {variant.estimatedSize ? '≈ ' : ''}{FormatBytes(variant.sizeBytes)}{/if}
+                                    </button>
+                                {/each}
+                            </div>
+                        {/if}
+                        <code class="stream-url">{activeURL}</code>
 
                         {#if !bridgeAvailable}
                             <p class="meta">Le téléchargement ffmpeg nécessite la variante Rust de ChainsmokerNeko.</p>
@@ -388,8 +649,8 @@
                             <p class="notice error">{ffmpegStatus.error ?? 'ffmpeg est introuvable.'}</p>
                         {:else}
                             <div class="actions">
-                                <Button size="small" kind="primary" disabled={download?.running} onclick={StartDownload}>
-                                    Télécharger avec ffmpeg
+                                <Button size="small" kind="primary" onclick={EnqueueResolved}>
+                                    Ajouter à la file
                                 </Button>
                             </div>
                         {/if}
@@ -398,33 +659,138 @@
                 {/if}
             {/if}
 
-            {#if download}
-                <div class="resolved download-panel">
-                    <h5>Téléchargement ffmpeg</h5>
-                    <p class="meta"><code>{download.folder}/{download.fileName}</code></p>
-                    {#if download.running}
-                        <progress max="100" value={progressPercent ?? undefined} aria-label="Progression du téléchargement"></progress>
-                        <p class="meta">
-                            {#if download.progress?.bytes !== undefined}
-                                {FormatBytes(download.progress.bytes)}{#if download.totalBytes} / {FormatBytes(download.totalBytes)} ({progressPercent ?? 0} %){/if}
-                            {/if}
-                            {#if download.progress?.timeSeconds !== undefined}· durée {FormatDuration(download.progress.timeSeconds)}{/if}
-                            {#if download.progress?.speed}· vitesse {download.progress.speed}{/if}
-                        </p>
-                        <div class="actions">
-                            <Button size="small" kind="tertiary" onclick={CancelDownload}>Annuler</Button>
-                        </div>
-                    {:else if download.cancelled}
-                        <p class="meta">Téléchargement annulé.</p>
-                    {:else if download.error}
-                        <p class="notice error">{download.error}</p>
-                    {:else if download.outputPath}
-                        <p class="notice success">Vidéo enregistrée : <code>{download.outputPath}</code></p>
-                    {/if}
-                </div>
-            {/if}
         </Tile>
     </div>
+
+    <Tile class="border download-panel">
+        <div class="catalog-head">
+            <h4>File de téléchargement</h4>
+            {#if queueItems.length > 0}
+                <div class="actions">
+                    <span class="meta">{queueItems.length} élément{queueItems.length > 1 ? 's' : ''}</span>
+                    <Button size="small" kind="ghost" onclick={() => FranimeDownloads.ClearFinished()}>Vider les terminés</Button>
+                </div>
+            {/if}
+        </div>
+        {#if queueNotice}
+            <p class="meta">{queueNotice}</p>
+        {/if}
+        {#if queueItems.length === 0}
+            <p class="meta">Aucun téléchargement en file. Résous un flux puis « Ajouter à la file », ou utilise « Ajouter la saison à la file ».</p>
+        {:else}
+            <div class="queue-list">
+                {#each queueItems as item (item.id)}
+                    <div class="queue-item">
+                        <div class="queue-head">
+                            <span class="queue-title">
+                                {EpisodeLabel(item)} · {item.animeTitle}{#if item.episodeTitle} — {item.episodeTitle}{/if}
+                            </span>
+                            <span class="meta">{LangLabel(item.lang)} · {item.playerName}{#if QueueQualityLabel(item)} · {QueueQualityLabel(item)}{/if} · {QueueStatusLabel(item)}</span>
+                        </div>
+                        {#if item.status === 'resolving' || item.status === 'downloading'}
+                            {#if item.status === 'downloading'}
+                                <progress max="100" value={QueuePercent(item) ?? undefined} aria-label="Progression du téléchargement"></progress>
+                                <p class="meta">
+                                    {#if item.progress?.bytes !== undefined}
+                                        {FormatBytes(item.progress.bytes)}{#if item.totalBytes} / {FormatBytes(item.totalBytes)} ({QueuePercent(item) ?? 0} %){/if}
+                                    {/if}
+                                    {#if item.progress?.timeSeconds !== undefined}· durée {FormatDuration(item.progress.timeSeconds)}{/if}
+                                    {#if item.progress?.speed}· vitesse {item.progress.speed}{/if}
+                                </p>
+                            {/if}
+                            <p class="meta"><code>{item.outputPath || `${item.folder}/${item.fileName}`}</code></p>
+                            <div class="actions">
+                                <Button size="small" kind="tertiary" onclick={CancelActive}>Annuler</Button>
+                            </div>
+                        {:else if item.status === 'queued'}
+                            <p class="meta"><code>{item.folder}/{item.fileName}</code></p>
+                            <div class="actions">
+                                <Button size="small" kind="ghost" onclick={() => FranimeDownloads.Remove(item.id)}>Retirer</Button>
+                            </div>
+                        {:else if item.status === 'done'}
+                            <p class="notice success">Vidéo enregistrée : <code>{item.outputPath || `${item.folder}/${item.fileName}`}</code></p>
+                            <div class="actions">
+                                {#if item.outputPath}
+                                    <Button size="small" kind="primary" onclick={() => PlayItem(item)}>Lire</Button>
+                                {/if}
+                                <Button size="small" kind="ghost" onclick={() => OpenFolder(item.outputPath ? ParentFolder(item.outputPath) : item.folder)}>Ouvrir le dossier</Button>
+                                <Button size="small" kind="ghost" onclick={() => FranimeDownloads.Remove(item.id)}>Retirer</Button>
+                            </div>
+                        {:else}
+                            {#if item.error}
+                                <p class="notice error">{item.error}</p>
+                            {:else}
+                                <p class="meta">Téléchargement annulé.</p>
+                            {/if}
+                            <div class="actions">
+                                <Button size="small" kind="tertiary" onclick={() => FranimeDownloads.Retry(item.id)}>Réessayer</Button>
+                                <Button size="small" kind="ghost" onclick={() => FranimeDownloads.Remove(item.id)}>Retirer</Button>
+                            </div>
+                        {/if}
+                    </div>
+                {/each}
+            </div>
+        {/if}
+    </Tile>
+
+    <Tile class="border download-panel">
+        <div class="catalog-head">
+            <h4>Vidéos enregistrées</h4>
+            <div class="actions">
+                <span class="meta">{mediaFiles.length} vidéo{mediaFiles.length > 1 ? 's' : ''}</span>
+                <Button size="small" kind="ghost" disabled={refreshingMedia} onclick={RefreshMedia}>
+                    {refreshingMedia ? 'Actualisation…' : 'Actualiser'}
+                </Button>
+            </div>
+        </div>
+        {#if mediaFiles.length === 0}
+            <p class="meta">Aucune vidéo enregistrée dans le dossier de destination. Les vidéos téléchargées apparaissent ici, même après avoir vidé la file.</p>
+        {:else}
+            <div class="queue-list">
+                {#each mediaFiles as file (file.path)}
+                    <div class="queue-item">
+                        <div class="queue-head">
+                            <span class="queue-title">{file.name}</span>
+                            <span class="meta">{FormatBytes(file.size)}</span>
+                        </div>
+                        <p class="meta"><code>{file.folder}</code></p>
+                        <div class="actions">
+                            <Button size="small" kind="primary" onclick={() => PlayMediaFile(file)}>Lire</Button>
+                            <Button size="small" kind="ghost" onclick={() => OpenFolder(file.folder || ParentFolder(file.path))}>Ouvrir le dossier</Button>
+                        </div>
+                    </div>
+                {/each}
+            </div>
+        {/if}
+    </Tile>
+
+    {#if playingItem}
+        <div class="player-overlay" role="dialog" aria-modal="true" aria-label="Lecteur vidéo">
+            <div class="player-dialog" tabindex="-1" bind:this={playerDialog}>
+                <div class="player-head">
+                    <h4>{playingItem.title}</h4>
+                    <Button size="small" kind="ghost" onclick={ClosePlayer}>Fermer</Button>
+                </div>
+                {#if playerError}
+                    <p class="notice error">{playerError}</p>
+                {:else if playingItem.outputPath}
+                    {#key playingItem.id}
+                        <!-- svelte-ignore a11y_media_has_caption -->
+                        <video
+                            class="player-video"
+                            src={MediaURL(playingItem.outputPath)}
+                            controls
+                            autoplay
+                            playsinline
+                            onerror={() => (playerError = 'Lecture impossible : le fichier est introuvable ou illisible.')}
+                        ></video>
+                    {/key}
+                {:else}
+                    <p class="notice error">Fichier introuvable.</p>
+                {/if}
+            </div>
+        </div>
+    {/if}
 </div>
 
 <style>
@@ -633,9 +999,71 @@
         word-break: break-all;
         background-color: var(--cds-layer-01);
     }
-    .download-panel progress {
+    :global(.download-panel progress) {
         width: 100%;
         height: 0.6em;
         margin: 0.35em 0;
+    }
+    .queue-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75em;
+    }
+    .queue-item {
+        border: 1px solid var(--cds-border-subtle-01);
+        padding: 0.6em 0.75em;
+        display: flex;
+        flex-direction: column;
+        gap: 0.35em;
+    }
+    .queue-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0.5em;
+    }
+    .queue-title {
+        font-weight: 600;
+    }
+    .player-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 10000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5em;
+        background-color: rgba(0, 0, 0, 0.75);
+        -webkit-app-region: no-drag;
+    }
+    .player-dialog {
+        width: min(1100px, 96vw);
+        max-height: 94vh;
+        overflow: auto;
+        padding: 0.75em;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6em;
+        background-color: var(--cds-layer-01);
+        color: var(--cds-text-01);
+        border: 1px solid var(--cds-border-subtle-01);
+    }
+    .player-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75em;
+    }
+    .player-head h4 {
+        margin: 0;
+        font-size: 0.95em;
+    }
+    .player-dialog:focus {
+        outline: none;
+    }
+    .player-video {
+        width: 100%;
+        max-height: 75vh;
+        background-color: #000;
     }
 </style>

@@ -288,6 +288,24 @@ pub async fn ipc_invoke(
             ffmpeg::cancel(arg_str(&args, 0).unwrap_or(""));
             Ok(Value::Null)
         }
+        channels::FFMPEG_OPEN_FOLDER => {
+            let folder = arg_str(&args, 0).unwrap_or("");
+            ffmpeg::open_folder(folder)?;
+            Ok(Value::Null)
+        }
+        channels::FFMPEG_CHOOSE_FOLDER => {
+            #[cfg(windows)]
+            let owner = main_window(&app)
+                .ok()
+                .and_then(|window| window.hwnd().ok())
+                .map(|hwnd| hwnd.0 as isize);
+            #[cfg(not(windows))]
+            let owner = None;
+            tauri::async_runtime::spawn_blocking(move || ffmpeg::choose_folder(owner))
+                .await
+                .map_err(|error| format!("Choix du dossier interrompu: {error}"))?
+        }
+        channels::FFMPEG_LIST_MEDIA => Ok(ffmpeg::list_media_files()),
         _ => {
             log(&format!("[ipc] canal non reconnu: {channel}"));
             Ok(Value::Null)

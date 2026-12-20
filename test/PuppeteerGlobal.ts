@@ -3,11 +3,6 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { type ChildProcess, exec, spawn } from 'node:child_process';
 import * as puppeteer from 'puppeteer-core';
-import {
-    SetupBlinkEvasions,
-    EvadeWebDriverDetection,
-    EvadeChromeDevToolProtocolDetection
-} from './AutomationEvasions';
 
 export const AppURL = 'https://localhost:5000/';
 export const AppSelector = 'body #app main#hakunekoapp';
@@ -106,7 +101,6 @@ async function LaunchElectron(): Promise<puppeteer.Browser> {
     });
     console.log(new Date().toISOString(), '➔', 'Electron CLI:', browser.process().spawnfile, browser.process().spawnargs);
     browser.on('targetcreated', CloseSplashScreen);
-    //SetupBlinkEvasions(browser, EvadeWebDriverDetection, EvadeChromeDevToolProtocolDetection);
 
     const start = Date.now();
     while(Date.now() - start < 7500) {

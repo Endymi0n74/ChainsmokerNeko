@@ -75,8 +75,6 @@ type APIMangas = APIResult<{
 @Common.ImageAjax()
 export default class extends DecoratableMangaScraper {
 
-    private readonly apiURL = `${this.URI.origin}/api/`;
-
     public constructor() {
         super('capibaratraductor', 'Capibara Traductor', 'https://capibaratraductor.com', Tags.Media.Manga, Tags.Media.Manhwa, Tags.Media.Manhua, Tags.Language.Spanish, Tags.Source.Aggregator);
     }

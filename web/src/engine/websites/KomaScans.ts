@@ -1011,7 +1011,7 @@ async function FetchOverlayStylesheet(referer: string, signal: AbortSignal): Pro
             .map(entry => new URL(entry[1], referer).href));
         const sheets = await Promise.all([ ...bases ].map(async base => {
             const text = await (await Fetch(new Request(base, { signal }))).text();
-            return text.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gu, (_, quote, target) => `url("${new URL(target, base).href}")`);
+            return text.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gu, (_, _quote, target) => `url("${new URL(target, base).href}")`);
         }));
         return sheets.join('\n');
     } catch {

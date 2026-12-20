@@ -1,75 +1,117 @@
 import {
     CancelFfmpegDownload,
     CheckFfmpeg,
+    ChooseFfmpegFolder,
     ErrorMessage,
+    FranimeDownloadQueue,
     HasFfmpegBridge,
+    ListFfmpegMedia,
+    OpenFfmpegFolder,
+    ResolveEpisodeStream,
+    SelectStreamVariant,
     StartFfmpegDownload,
     SubscribeFfmpegEvents
 } from '../../../engine/franime';
-import type { FfmpegProgress, FfmpegStatus } from '../../../engine/franime';
+import type {
+    FfmpegFolderResult,
+    FfmpegMediaFile,
+    FfmpegStatus,
+    FranimeQueueItem,
+    FranimeQueueRequest,
+    FranimeQueueStorage
+} from '../../../engine/franime';
 
-export interface FranimeDownloadState {
-    id: string;
-    folder: string;
-    fileName: string;
-    totalBytes?: number;
-    progress: FfmpegProgress | null;
-    outputPath: string;
-    error: string;
-    cancelled: boolean;
-    running: boolean;
-}
+const QueueStorageKey = 'chainsmokerneko.franime.queue.v1';
+
+const queueStorage: FranimeQueueStorage = {
+    Load: () => {
+        try {
+            return typeof localStorage === 'undefined' ? null : localStorage.getItem(QueueStorageKey);
+        } catch {
+            return null;
+        }
+    },
+    Save: data => {
+        try {
+            if (typeof localStorage !== 'undefined') {
+                localStorage.setItem(QueueStorageKey, data);
+            }
+        } catch {
+            // storage unavailable: the queue still works for this session
+        }
+    }
+};
 
 /**
- * Download state shared across page navigation: a running ffmpeg job keeps
- * reporting its progress and stays cancellable even if the user leaves the
- * FRAnime page or picks another episode while it runs.
+ * FRAnime download queue shared across pages and restarts. The queue state is
+ * stored in localStorage; unfinished items are queued again when the
+ * application starts, finished items keep their final status. ffmpeg keeps
+ * reporting progress and cancellation while the user browses elsewhere.
  */
 class FranimeDownloadStore {
 
     public status: FfmpegStatus | null = $state(null);
     public checked: boolean = $state(false);
     public bridgeAvailable: boolean = $state(false);
-    public download: FranimeDownloadState | null = $state(null);
+    public items: FranimeQueueItem[] = $state([]);
+    public mediaFiles: FfmpegMediaFile[] = $state([]);
     private initialized = false;
+    private queue: FranimeDownloadQueue | null = null;
+    private mediaGeneration = 0;
 
     public Initialize(): void {
         if (this.initialized) {
             return;
         }
         this.initialized = true;
-        SubscribeFfmpegEvents(
-            progress => {
-                if (!this.download || progress.id !== this.download.id) {
-                    return;
-                }
-                this.download = { ...this.download, progress };
+        const queue = new FranimeDownloadQueue({
+            resolveEpisode: async item => {
+                const stream = await ResolveEpisodeStream(
+                    item.animeId,
+                    item.seasonIndex,
+                    item.episodeIndex,
+                    item.lang,
+                    item.playerIndex
+                );
+                const selected = SelectStreamVariant(stream, item.qualityHeight, item.qualityLabel);
+                return { url: selected.url, sizeBytes: selected.sizeBytes };
             },
+            startJob: (id, url, folder, fileName) => StartFfmpegDownload(id, url, folder, fileName),
+            cancelJob: id => CancelFfmpegDownload(id),
+            storage: queueStorage,
+            onUpdate: items => {
+                this.items = items;
+            }
+        });
+        this.queue = queue;
+        SubscribeFfmpegEvents(
+            progress => this.queue?.HandleProgress(progress),
             completion => {
-                if (!this.download || completion.id !== this.download.id) {
-                    return;
-                }
-                if (completion.cancelled) {
-                    this.download = { ...this.download, running: false, cancelled: true, error: '' };
-                } else if (completion.ok) {
-                    this.download = {
-                        ...this.download,
-                        running: false,
-                        cancelled: false,
-                        error: '',
-                        outputPath: completion.outputPath ?? this.download.outputPath
-                    };
-                } else {
-                    this.download = {
-                        ...this.download,
-                        running: false,
-                        cancelled: false,
-                        error: completion.error ?? 'Échec du téléchargement.'
-                    };
+                this.queue?.HandleCompleted(completion);
+                if (completion.ok) {
+                    void this.RefreshMedia();
                 }
             }
         );
+        queue.Restore(false);
         void this.RefreshStatus();
+        void this.RefreshMedia();
+    }
+
+    public async RefreshMedia(): Promise<void> {
+        if (!HasFfmpegBridge()) {
+            this.mediaFiles = [];
+            return;
+        }
+        const generation = ++this.mediaGeneration;
+        try {
+            const files = await ListFfmpegMedia();
+            if (generation === this.mediaGeneration) {
+                this.mediaFiles = files;
+            }
+        } catch {
+            // the saved-video list is auxiliary: keep the previous entries on transient errors
+        }
     }
 
     public async RefreshStatus(): Promise<void> {
@@ -87,45 +129,42 @@ class FranimeDownloadStore {
         } finally {
             this.checked = true;
         }
-    }
-
-    public async Start(url: string, folder: string, fileName: string, totalBytes?: number): Promise<void> {
-        if (this.download?.running) {
-            return;
-        }
-        if (!HasFfmpegBridge()) {
-            this.download = {
-                id: '',
-                folder,
-                fileName,
-                totalBytes,
-                progress: null,
-                outputPath: '',
-                error: 'Le téléchargement ffmpeg nécessite la variante Rust de ChainsmokerNeko.',
-                cancelled: false,
-                running: false
-            };
-            return;
-        }
-        const id = `fr-${Date.now().toString(36)}`;
-        this.download = { id, folder, fileName, totalBytes, progress: null, outputPath: '', error: '', cancelled: false, running: true };
-        try {
-            const result = await StartFfmpegDownload(id, url, folder, fileName);
-            if (this.download && this.download.id === id && this.download.running) {
-                this.download = { ...this.download, outputPath: result.outputPath };
-            }
-        } catch (error) {
-            if (this.download && this.download.id === id) {
-                this.download = { ...this.download, running: false, error: ErrorMessage(error) };
-            }
+        if (this.bridgeAvailable && this.status?.available === true) {
+            this.queue?.Resume();
         }
     }
 
-    public async Cancel(): Promise<void> {
-        if (!this.download?.running) {
-            return;
+    public Enqueue(requests: FranimeQueueRequest[]): number {
+        return this.queue ? this.queue.Enqueue(requests) : 0;
+    }
+
+    public Remove(id: string): boolean {
+        return this.queue?.Remove(id) ?? false;
+    }
+
+    public Retry(id: string): boolean {
+        return this.queue?.Retry(id) ?? false;
+    }
+
+    public ClearFinished(): number {
+        return this.queue?.ClearFinished() ?? 0;
+    }
+
+    public async CancelActive(): Promise<void> {
+        await this.queue?.CancelActive();
+    }
+
+    public async OpenFolder(folder = ''): Promise<void> {
+        await OpenFfmpegFolder(folder);
+    }
+
+    public async ChooseFolder(): Promise<FfmpegFolderResult> {
+        const result = await ChooseFfmpegFolder();
+        if (this.status) {
+            this.status = { ...this.status, downloadDirectory: result.downloadDirectory };
         }
-        await CancelFfmpegDownload(this.download.id);
+        void this.RefreshMedia();
+        return result;
     }
 }
 

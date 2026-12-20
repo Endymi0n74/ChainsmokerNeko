@@ -85,6 +85,9 @@ pub mod channel {
     pub const FFMPEG_CHECK: &str = "Ffmpeg::Check";
     pub const FFMPEG_DOWNLOAD: &str = "Ffmpeg::Download";
     pub const FFMPEG_CANCEL: &str = "Ffmpeg::Cancel";
+    pub const FFMPEG_OPEN_FOLDER: &str = "Ffmpeg::OpenFolder";
+    pub const FFMPEG_CHOOSE_FOLDER: &str = "Ffmpeg::ChooseFolder";
+    pub const FFMPEG_LIST_MEDIA: &str = "Ffmpeg::ListMedia";
     pub const FFMPEG_PROGRESS: &str = "Ffmpeg::Progress";
     pub const FFMPEG_COMPLETED: &str = "Ffmpeg::Completed";
 }
@@ -168,6 +171,9 @@ mod tests {
             ("Ffmpeg::Check", channel::FFMPEG_CHECK),
             ("Ffmpeg::Download", channel::FFMPEG_DOWNLOAD),
             ("Ffmpeg::Cancel", channel::FFMPEG_CANCEL),
+            ("Ffmpeg::OpenFolder", channel::FFMPEG_OPEN_FOLDER),
+            ("Ffmpeg::ChooseFolder", channel::FFMPEG_CHOOSE_FOLDER),
+            ("Ffmpeg::ListMedia", channel::FFMPEG_LIST_MEDIA),
             ("Ffmpeg::Progress", channel::FFMPEG_PROGRESS),
             ("Ffmpeg::Completed", channel::FFMPEG_COMPLETED),
         ];

@@ -39,7 +39,7 @@
         >
             <h4 style="text-align:center;">FRAnime — catalogue, flux et téléchargement</h4>
             <p style="text-align:center;font-size:0.85em;opacity:0.8;">
-                Résolution des lecteurs uqload, filemoon et sendvid, téléchargement via ffmpeg embarqué.
+                Résolution des lecteurs uqload, filemoon, sendvid et vidmoly, téléchargement via ffmpeg embarqué.
             </p>
         </ClickableTile>
     </Tile>

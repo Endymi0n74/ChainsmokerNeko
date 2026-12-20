@@ -183,7 +183,7 @@ export namespace Ffmpeg {
     export enum Web {
         /** Channel for download progress events, payload: `{ id: string, bytes?: number, timeSeconds?: number, speed?: string }` */
         Progress = 'Ffmpeg::Progress',
-        /** Channel for download completion events, payload: `{ id: string, ok: boolean, cancelled: boolean, outputPath?: string, error?: string }` */
+        /** Channel for download completion events, payload: `{ id: string, ok: boolean, cancelled: boolean, outputPath?: string, error?: string, retryable?: boolean }` */
         Completed = 'Ffmpeg::Completed',
     }
 
@@ -195,5 +195,11 @@ export namespace Ffmpeg {
         Download = 'Ffmpeg::Download',
         /** Channel for IPC callback with signature: `(id: string) => Promise<void>` */
         Cancel = 'Ffmpeg::Cancel',
+        /** Channel for IPC callback with signature: `(folder: string) => Promise<void>` */
+        OpenFolder = 'Ffmpeg::OpenFolder',
+        /** Channel for IPC callback with signature: `() => Promise<{ cancelled: boolean, downloadDirectory: string }>` */
+        ChooseFolder = 'Ffmpeg::ChooseFolder',
+        /** Channel for IPC callback with signature: `() => Promise<{ files: { path: string, name: string, size: number, folder: string }[] }>` */
+        ListMedia = 'Ffmpeg::ListMedia',
     }
 }

@@ -1,4 +1,4 @@
-export type FranimeHostId = 'filemoon' | 'sendvid' | 'uqload';
+export type FranimeHostId = 'filemoon' | 'sendvid' | 'uqload' | 'vidmoly';
 
 export interface FranimeEpisode {
     title: string;
@@ -30,13 +30,27 @@ export interface FranimeAnime {
     saisons?: FranimeSeason[];
 }
 
+export interface StreamVariant {
+    url: string;
+    kind?: 'hls' | 'mp4';
+    label: string;
+    height?: number;
+    width?: number;
+    bandwidth?: number;
+    sizeBytes?: number;
+    estimatedSize?: boolean;
+    mimeType?: string;
+}
+
 export interface ExtractedStream {
     url: string;
     kind: 'hls' | 'mp4';
     label?: string;
     height?: number;
     sizeBytes?: number;
+    estimatedSize?: boolean;
     mimeType?: string;
+    variants?: StreamVariant[];
 }
 
 export interface ResolvedStream extends ExtractedStream {

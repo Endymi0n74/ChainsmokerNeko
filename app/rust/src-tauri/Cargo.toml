@@ -1,6 +1,6 @@
 [package]
 name = "chainsmokerneko-rust"
-version = "3.0.56"
+version = "3.0.57"
 description = "Local Rust/Tauri validation build for ChainsmokerNeko"
 edition = "2021"
 publish = false
@@ -19,4 +19,4 @@ serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39.1"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }

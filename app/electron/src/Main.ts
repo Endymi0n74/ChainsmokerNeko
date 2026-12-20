@@ -108,9 +108,9 @@ function CheckHostPermission(url: string, appURI: URL) {
 }
 
 function UpdatePermissions(session: Electron.Session, appURI: URL) {
-    session.setPermissionCheckHandler((webContents, permission, requestingOrigin) => CheckHostPermission(requestingOrigin, appURI));
-    session.setPermissionRequestHandler((webContents, permission, callback, details) => callback(CheckHostPermission(details.requestingUrl, appURI)));
-    session.on('file-system-access-restricted', (event, details, callback) => callback(CheckHostPermission(details.origin, appURI) ? 'allow' : 'deny'));
+    session.setPermissionCheckHandler((_webContents, _permission, requestingOrigin) => CheckHostPermission(requestingOrigin, appURI));
+    session.setPermissionRequestHandler((_webContents, _permission, callback, details) => callback(CheckHostPermission(details.requestingUrl, appURI)));
+    session.on('file-system-access-restricted', (_event, details, callback) => callback(CheckHostPermission(details.origin, appURI) ? 'allow' : 'deny'));
 }
 
 // FIX: a random port (listen(0)) changes the web-app origin on every launch, which resets

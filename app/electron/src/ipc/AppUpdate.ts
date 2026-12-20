@@ -184,7 +184,7 @@ export class AppUpdate {
     /** The query currently in flight, so concurrent callers await one single request. */
     private pendingCheck: Promise<IUpdateInfo | null> | null = null;
 
-    constructor(private readonly ipc: IPC<Channels.Web, Channels.App>) {
+    constructor(ipc: IPC<Channels.Web, Channels.App>) {
         ipc.Listen(Channels.App.Check, this.Check.bind(this) as Callback<IUpdateInfo | null>);
         ipc.Listen(Channels.App.DownloadAndInstall, this.DownloadAndInstall.bind(this) as Callback<string>);
     }

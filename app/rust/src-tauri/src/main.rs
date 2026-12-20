@@ -91,6 +91,8 @@ fn main() {
         })
         .run(tauri::generate_context!());
 
+    ffmpeg::shutdown();
+
     if let Err(error) = result {
         diagnostics::log(&format!("[startup] erreur Tauri: {error}"));
         std::process::exit(1);

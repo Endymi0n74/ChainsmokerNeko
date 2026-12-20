@@ -5,7 +5,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
-## [Unreleased]
+## [3.0.57] - 2026-12-20
 
 ### Added
 
@@ -17,16 +17,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     serialized calls at least 1.5 s apart, exponential retries on HTTP 429 and decoding of the
     `watch2` parameters (base64url, then hex, then single-byte XOR; decoy parameters ignored).
   - **Extractors**: `uqload` (unpack the JS packer then read the HLS URL, without rebuilding it
-    from the embed code), `sendvid` (normalize `/embed/embed/<id>` and read the signed CDN MP4)
-    and `filemoon` (ECDSA P-256 device attestation with WebCrypto, `gr`/`wr` proof of work,
-    captcha token and AES-256-GCM playback decryption with key `key_parts[version]` +
-    `key_parts[31 - version]`). Unsupported players (including sibnet, which returns 403) are
-    shown as unsupported; vidmoly is not enabled.
+    from the embed code), `sendvid` (normalize `/embed/embed/<id>` and read the signed CDN MP4),
+    `filemoon` (ECDSA P-256 device attestation with WebCrypto, `gr`/`wr` proof of work, captcha
+    token and AES-256-GCM playback decryption with key `key_parts[version]` +
+    `key_parts[31 - version]`) and `vidmoly` (`vidmoly.live` and `ansembed.net` embed pages only;
+    reads the `master.m3u8` stream hosted on a strict subdomain of `vmptp.online` over HTTPS;
+    look-alike hosts, bare domain, credentials, custom port and paths other than `master.m3u8`
+    are rejected). Unsupported players (sibnet, which returns 403) are shown as unsupported.
   - **Bundled ffmpeg**: FFmpeg 6.0 essentials binary (GPL v3, `ffmpeg.exe` +
     `FFMPEG-LISEZMOI.txt` notice) downloaded at packaging time from a pinned URL and verified with
     SHA-256 (`--prepare-ffmpeg`, `--ffmpeg` or `CHAINSMOKERNEKO_FFMPEG` for a local binary). IPC
-    channels `Ffmpeg::Check`, `Ffmpeg::Download`, `Ffmpeg::Cancel`, events `Ffmpeg::Progress` and
-    `Ffmpeg::Completed`; ffmpeg runs without a console window with `-c copy`, progress
+    channels `Ffmpeg::Check`, `Ffmpeg::Download`, `Ffmpeg::Cancel`, `Ffmpeg::OpenFolder`, events
+    `Ffmpeg::Progress` and `Ffmpeg::Completed`; ffmpeg runs without a console window with `-c copy`, progress
     (`total_size`, `out_time_us`, `speed`) is shown, cancelling stops the process and removes the
     partial file. The download remains visible and cancellable when navigating away or picking
     another episode, and a second download to the same output file is refused. Videos are saved
@@ -35,9 +37,45 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     override); folders and file names are sanitized against path traversal and reserved Windows
     names. ffmpeg is looked up in `CHAINSMOKERNEKO_FFMPEG`, next to the executable, in
     `.tmp/ffmpeg` for development, then in `PATH`.
+  - **Download queue**: “Ajouter la saison à la file” (every episode of the season, selected
+    language or VF, first supported player, episodes without a supported player skipped with a
+    message) and “Ajouter à la file” on a resolved stream; sequential processing, statuses
+    (queued, resolving, downloading, done, cancelled, failed), progress, cancel, remove, retry and
+    “Vider les terminés”. The state is kept in `localStorage` (`chainsmokerneko.franime.queue.v1`)
+    and restored at startup: unfinished items are queued again and their stream is resolved again,
+    finished items keep their status. `Ffmpeg::OpenFolder` opens the download folder (or the folder
+    of a finished item) in Explorer; on exit, running downloads are stopped and their partial
+    files removed.
+- **FRAnime quality selection**: when a player exposes several variants (HLS `master.m3u8` or
+  multiple filemoon sources), the `/franime` page lists the available qualities (`1080p`,
+  `720p`, `480p`, etc.) with their estimated size (variant playlist duration × bandwidth,
+  prefixed with `≈`) and passes the chosen variant to ffmpeg; the chosen quality is kept in the
+  queue (initial resolution and fresh-URL retry), reused by “Ajouter la saison à la file” when a
+  stream is resolved and added to the file name (`S01E01 - VF - uqload - 720p.mp4`). Variants
+  without a known size stay selectable.
+- **FRAnime download folder and built-in player**: “Choisir le dossier…” button in the
+  `/franime` page header opens the native Windows folder picker (`IFileOpenDialog`, IPC channel
+  `Ffmpeg::ChooseFolder`); the chosen folder is stored in the profile (`download-folder.txt`),
+  takes precedence over `CHAINSMOKERNEKO_DOWNLOAD_DIR`, and is restored on restart. Saved videos
+  are listed in the page’s “Vidéos enregistrées” section (`Ffmpeg::ListMedia` channel: `.mp4`
+  files under `<folder>/FRAnime` and entries from `<profile>/media-library.txt`, filled at the
+  end of a download), even after “Vider les terminés” or a restart. “Lire” (in the queue or in
+  the list) opens a built-in player (WebView2 native `<video>`, no extra library) served by the
+  local server (`GET /franime/media?path=…`, HTTP stream with `Range`/206, same-origin requests
+  only); only `.mp4` files under `<folder>/FRAnime` or recorded in `<profile>/media-library.txt`
+  can be played (403 otherwise). “Fermer” or Escape closes the player and restores focus;
+  “Ouvrir le dossier” on a finished item still works after the download folder changes.
 
 ### Changed
 
+- **More reliable FRAnime downloads**: an existing file is not overwritten — ffmpeg runs with
+  `-n`, writes to a partial file, then the final move atomically refuses to replace an existing
+  destination (`MoveFileExW` without replace); when the requested name already exists (or was
+  just taken), the file is published as `name (1).mp4`, `name (2).mp4`, and so on; when the
+  stream fails (expired signed URL, disconnection), FRAnime resolution runs again once with a
+  fresh URL (2 attempts in total; a retry status is shown and cancelling stays possible while
+  resolving); a second download to the same requested file is still refused while a job is
+  running.
 - **Releases limited to the Rust/Tauri zip**: the `bundles-windows` and `bundles-linux` CI jobs
   (Windows and Linux Electron packages) have been removed from `.github/workflows/push-ci.yml`;
   the `ci` job no longer builds the Electron application (only the web frontend is built and

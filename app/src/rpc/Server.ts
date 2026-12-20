@@ -13,7 +13,6 @@ class AccessDeniedError extends Error {
 export class RPCServer {
 
     private readonly httpd: Server;
-    private readonly websocket: ReturnType<typeof CreateServer>;
     private allowedOrigins: RegExp[] = [];
     private token?: string = undefined;
 
@@ -22,7 +21,7 @@ export class RPCServer {
             .on('connect', this.DestroyConnection.bind(this))
             .on('request', this.DestroyConnection.bind(this))
             .on('upgrade', this.Authorize.bind(this));
-        this.websocket = CreateServer(contract, {
+        void CreateServer(contract, {
             server: this.httpd,
             path: endpoint
         });
@@ -37,7 +36,6 @@ export class RPCServer {
 
     private Close(): Promise<void> {
         return new Promise<void>(resolve => this.httpd.close(() => resolve()));
-        //return new Promise<void>(resolve => this.websocket.close(() => resolve()));
     }
 
     public Stop(): void {

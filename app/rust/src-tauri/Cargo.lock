@@ -293,7 +293,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "chainsmokerneko-rust"
-version = "3.0.56"
+version = "3.0.57"
 dependencies = [
  "serde",
  "serde_json",

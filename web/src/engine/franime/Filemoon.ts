@@ -1,4 +1,5 @@
-import type { ExtractedStream } from './Types';
+import type { ExtractedStream, StreamVariant } from './Types';
+import { NormalizeStreamVariants } from './Hls';
 import { ErrorMessage, FranimeError } from './Types';
 import { Base64UrlEncode, Base64UrlToBytes, TextToBytes, ToArrayBuffer } from './Bytes';
 import { SolveFilemoonPow } from './FilemoonPow';
@@ -33,6 +34,12 @@ interface FilemoonSource {
     bitrate_kbps?: number;
     height?: number;
     size_bytes?: number;
+}
+
+function SourceKind(source: FilemoonSource): 'hls' | 'mp4' {
+    const mimeType = typeof source.mime_type === 'string' ? source.mime_type : '';
+    const url = typeof source.url === 'string' ? source.url : '';
+    return /mpegurl/i.test(mimeType) || /\.m3u8(?:\?|$)/i.test(url) ? 'hls' : 'mp4';
 }
 
 interface FilemoonDecryptedPayload {
@@ -224,8 +231,27 @@ export class FilemoonExtractor {
         sources.sort((left, right) => (right.height ?? 0) - (left.height ?? 0) || (right.bitrate_kbps ?? 0) - (left.bitrate_kbps ?? 0));
         const source = sources[0];
         const mimeType = typeof source.mime_type === 'string' ? source.mime_type : undefined;
-        const kind = /mpegurl/i.test(mimeType ?? '') || /\.m3u8(?:\?|$)/i.test(source.url) ? 'hls' : 'mp4';
-        return {
+        const kind = SourceKind(source);
+        const variants: StreamVariant[] = sources.map(item => {
+            const height = typeof item.height === 'number' ? item.height : undefined;
+            let label = 'flux';
+            if (typeof item.label === 'string' && item.label.trim()) {
+                label = item.label.trim();
+            } else if (height !== undefined) {
+                label = `${height}p`;
+            }
+            return {
+                url: item.url,
+                kind: SourceKind(item),
+                label,
+                height,
+                bandwidth: typeof item.bitrate_kbps === 'number' ? Math.round(item.bitrate_kbps * 1000) : undefined,
+                sizeBytes: typeof item.size_bytes === 'number' ? item.size_bytes : undefined,
+                mimeType: typeof item.mime_type === 'string' ? item.mime_type : undefined
+            };
+        });
+        const normalized = NormalizeStreamVariants(variants);
+        const stream: ExtractedStream = {
             url: source.url,
             kind,
             label: typeof source.label === 'string' ? source.label : undefined,
@@ -233,6 +259,10 @@ export class FilemoonExtractor {
             sizeBytes: typeof source.size_bytes === 'number' ? source.size_bytes : undefined,
             mimeType
         };
+        if (normalized.length > 1) {
+            stream.variants = normalized;
+        }
+        return stream;
     }
 
     private async GetIdentity(): Promise<FilemoonIdentity> {

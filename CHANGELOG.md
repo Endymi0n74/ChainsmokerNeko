@@ -3,7 +3,7 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
-## [Non publié]
+## [3.0.57] - 2026-12-20
 
 ### Ajouté
 
@@ -17,15 +17,18 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
     paramètres leurres étant ignorés).
   - **Extracteurs** : `uqload` (déballage du packer JS puis lecture de l'URL HLS, sans reconstruire
     l'adresse depuis le code d'embed), `sendvid` (normalisation de `/embed/embed/<id>` et lecture
-    du MP4 CDN signé) et `filemoon` (attestation d'appareil ECDSA P-256 via WebCrypto, preuve de
+    du MP4 CDN signé), `filemoon` (attestation d'appareil ECDSA P-256 via WebCrypto, preuve de
     travail `gr`/`wr`, jeton captcha et déchiffrement AES-256-GCM du playback avec la clé
-    `key_parts[version]` + `key_parts[31 - version]`). Les lecteurs non pris en charge (dont
-    sibnet, qui répond 403) sont signalés comme non supportés ; vidmoly n'est pas activé.
+    `key_parts[version]` + `key_parts[31 - version]`) et `vidmoly` (pages `vidmoly.live` et
+    `ansembed.net` uniquement, lecture du flux `master.m3u8` hébergé sur un sous-domaine strict de
+    `vmptp.online` en HTTPS ; hôtes ressemblants, domaine nu, identifiants, port et chemins hors
+    `master.m3u8` refusés). Les lecteurs non pris en charge (sibnet, qui répond 403) sont
+    signalés comme non supportés.
   - **ffmpeg embarqué** : binaire FFmpeg 6.0 essentials (GPL v3, `ffmpeg.exe` +
     `FFMPEG-LISEZMOI.txt`) téléchargé au packaging depuis une URL figée et vérifié par SHA-256
     (`--prepare-ffmpeg`, `--ffmpeg` ou `CHAINSMOKERNEKO_FFMPEG` pour un binaire local). Canaux IPC
-    `Ffmpeg::Check`, `Ffmpeg::Download`, `Ffmpeg::Cancel`, événements `Ffmpeg::Progress` et
-    `Ffmpeg::Completed` ; ffmpeg est lancé sans fenêtre avec `-c copy`, la progression
+    `Ffmpeg::Check`, `Ffmpeg::Download`, `Ffmpeg::Cancel`, `Ffmpeg::OpenFolder`, événements
+    `Ffmpeg::Progress` et `Ffmpeg::Completed` ; ffmpeg est lancé sans fenêtre avec `-c copy`, la progression
     (`total_size`, `out_time_us`, `speed`) est affichée, l'annulation arrête le processus et
     supprime le fichier partiel. Le suivi du téléchargement reste disponible en changeant de
     page ou d'épisode, et un second téléchargement vers le même fichier est refusé. Les vidéos
@@ -35,9 +38,48 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
     traversées de chemins et les noms réservés Windows. ffmpeg est cherché dans
     `CHAINSMOKERNEKO_FFMPEG`, à côté de l'exécutable, dans `.tmp/ffmpeg` en développement puis dans
     `PATH`.
+  - **File de téléchargement** : « Ajouter la saison à la file » (tous les épisodes de la saison,
+    langue sélectionnée sinon VF, premier lecteur supporté, épisodes sans lecteur ignorés avec
+    message) et « Ajouter à la file » sur un flux résolu ; exécution séquentielle, statuts (en
+    attente, résolution, téléchargement, terminé, annulé, échec), progression, annulation, retrait,
+    réessai et « Vider les terminés ». L'état est conservé dans `localStorage`
+    (`chainsmokerneko.franime.queue.v1`) et restauré au démarrage : les éléments non terminés
+    sont remis en file et leur flux est résolu à nouveau, les terminés gardent leur statut.
+    `Ffmpeg::OpenFolder` ouvre le dossier de destination (ou celui d'un élément terminé) dans
+    l'explorateur ; à la fermeture, les téléchargements en cours sont arrêtés et leurs fichiers
+    partiels supprimés.
+- **Choix de la qualité FRAnime** : quand un lecteur expose plusieurs variantes (HLS
+  `master.m3u8` ou sources multiples filemoon), la page `/franime` liste les qualités disponibles
+  (`1080p`, `720p`, `480p`, etc.) avec leur taille estimée (durée de la playlist variante ×
+  bande passante, précédée de `≈`) et transmet la variante choisie à ffmpeg ; la qualité choisie
+  est conservée dans la file (résolution initiale et relance avec URL fraîche), reprise par
+  « Ajouter la saison à la file » quand un flux est résolu et ajoutée au nom du fichier
+  (`S01E01 - VF - uqload - 720p.mp4`). Les variantes sans taille connue restent sélectionnables.
+- **Dossier de destination et lecteur vidéo FRAnime** : bouton « Choisir le dossier… » dans
+  l'en-tête de la page `/franime` ouvrant le sélecteur de dossier natif Windows
+  (`IFileOpenDialog`, canal IPC `Ffmpeg::ChooseFolder`) ; le dossier choisi est enregistré dans
+  le profil (`download-folder.txt`), prioritaire sur `CHAINSMOKERNEKO_DOWNLOAD_DIR`, et
+  restauré au redémarrage. Les vidéos enregistrées sont listées dans la section « Vidéos
+  enregistrées » de la page (canal `Ffmpeg::ListMedia` : fichiers `.mp4` sous
+  `<dossier>/FRAnime` et entrées de `<profil>/media-library.txt`, alimentée en fin de
+  téléchargement), même après « Vider les terminés » ou un redémarrage. « Lire » (dans la
+  file ou dans la liste) ouvre un lecteur intégré (`<video>` natif de WebView2, aucune
+  bibliothèque supplémentaire) alimenté par le serveur local (`GET /franime/media?path=…`,
+  flux HTTP avec `Range`/206, requêtes limitées à la même origine) ; seuls les `.mp4` sous
+  `<dossier>/FRAnime` ou enregistrés dans `<profil>/media-library.txt` sont lisibles (403
+  sinon). « Fermer » ou Échap ferme le lecteur et rend le focus ; « Ouvrir le dossier » d'un
+  élément terminé fonctionne même après un changement de dossier de destination.
 
 ### Modifié
 
+- **Téléchargements FRAnime fiabilisés** : un fichier déjà présent n'est pas écrasé — ffmpeg est
+  lancé avec `-n`, écrit dans un fichier partiel puis le déplacement final refuse atomiquement
+  de remplacer une destination existante (`MoveFileExW` sans remplacement) ; si le nom demandé
+  existe déjà (ou vient d'être pris), le fichier est publié sous `nom (1).mp4`, `nom (2).mp4`,
+  etc. ; quand le flux échoue (URL signée expirée, coupure), la résolution FRAnime est relancée
+  une seule fois avec une URL fraîche (2 tentatives au total ; état « Nouvelle tentative »
+  affiché, annulation possible pendant la résolution) ; un second téléchargement vers le même
+  fichier demandé reste refusé pendant qu'un job tourne.
 - **Releases limitées au zip Rust/Tauri** : les jobs CI `bundles-windows` et `bundles-linux`
   (paquets Electron Windows et Linux) ont été retirés de `.github/workflows/push-ci.yml` ; le job
   `ci` ne construit plus l'application Electron (seul le front web est compilé, publié en
