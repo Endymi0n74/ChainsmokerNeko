@@ -5,6 +5,50 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [Unreleased]
+
+### Added
+
+- **FRAnime (phase 1, Rust/Tauri variant)**: new `/franime` page (sidenav entry and home tile) to
+  browse the FRAnime catalog, search for an anime, pick season, episode, language (VF/VO) and
+  supported player, resolve the stream and download it.
+  - **API resolution** (`web/src/engine/franime/`): catalog cached for 15 minutes, requests with
+    FRAnime `Origin`/`Referer` (forwarded through the Rust variant's `X-FetchAPI-*` headers),
+    serialized calls at least 1.5 s apart, exponential retries on HTTP 429 and decoding of the
+    `watch2` parameters (base64url, then hex, then single-byte XOR; decoy parameters ignored).
+  - **Extractors**: `uqload` (unpack the JS packer then read the HLS URL, without rebuilding it
+    from the embed code), `sendvid` (normalize `/embed/embed/<id>` and read the signed CDN MP4)
+    and `filemoon` (ECDSA P-256 device attestation with WebCrypto, `gr`/`wr` proof of work,
+    captcha token and AES-256-GCM playback decryption with key `key_parts[version]` +
+    `key_parts[31 - version]`). Unsupported players (including sibnet, which returns 403) are
+    shown as unsupported; vidmoly is not enabled.
+  - **Bundled ffmpeg**: FFmpeg 6.0 essentials binary (GPL v3, `ffmpeg.exe` +
+    `FFMPEG-LISEZMOI.txt` notice) downloaded at packaging time from a pinned URL and verified with
+    SHA-256 (`--prepare-ffmpeg`, `--ffmpeg` or `CHAINSMOKERNEKO_FFMPEG` for a local binary). IPC
+    channels `Ffmpeg::Check`, `Ffmpeg::Download`, `Ffmpeg::Cancel`, events `Ffmpeg::Progress` and
+    `Ffmpeg::Completed`; ffmpeg runs without a console window with `-c copy`, progress
+    (`total_size`, `out_time_us`, `speed`) is shown, cancelling stops the process and removes the
+    partial file. The download remains visible and cancellable when navigating away or picking
+    another episode, and a second download to the same output file is refused. Videos are saved
+    under
+    `%USERPROFILE%\Downloads\ChainsmokerNeko\FRAnime\<title>\Saison N` (`CHAINSMOKERNEKO_DOWNLOAD_DIR`
+    override); folders and file names are sanitized against path traversal and reserved Windows
+    names. ffmpeg is looked up in `CHAINSMOKERNEKO_FFMPEG`, next to the executable, in
+    `.tmp/ffmpeg` for development, then in `PATH`.
+
+### Changed
+
+- **Releases limited to the Rust/Tauri zip**: the `bundles-windows` and `bundles-linux` CI jobs
+  (Windows and Linux Electron packages) have been removed from `.github/workflows/push-ci.yml`;
+  the `ci` job no longer builds the Electron application (only the web frontend is built and
+  uploaded as the `web-build` artifact consumed by `bundles-rust`); `release` now waits only for
+  `bundles-rust`, downloads only the `rust-bundles` artifact and checks that it contains only
+  `ChainsmokerNeko-Rust-v<tag>-win32-x64.zip` before publishing. Upcoming releases therefore
+  publish only this zip (3.0.56 remains the last release with the nine artifacts; Electron
+  installations stay on 3.0.56, since their automatic updater no longer has an Electron archive
+  to download). README FR/EN, `app/rust/README.md`, the development guide and the release rule in
+  `AGENTS.md` updated.
+
 ## [3.0.56] - 2026-12-19
 
 ### Added

@@ -16,7 +16,7 @@ projet**, avec une promesse de non-régression.
 - **v2.0.x** (18 août) : installateur NSIS, série de correctifs — la convention passe au patch.
 - **v3.0.0** (26 août) : majeure — les 17 connecteurs sont **câblés** dans `_index.ts` (opt-in fork challenge handling), tests de régression e2e (MangaNova, ScanManga, Cloudflare), fix VirtualList bookmarks, sentinel cookies ScanManga.
 - **v3.0.1 → v3.0.4** (1→5 sept) : JapScan reader-first + probe harvest (volumes complets 204/204, validé utilisateur sur la 3.0.4), timeouts téléchargement (stall 15s, watchdog, `CHAPTER_UPDATE_TIMEOUT_MS = 300s`), exports PDF/CBZ/omnibus + `CloudFlareRenewal`, fusion upstream fork-first et restructuration **2 branches** (`master` = miroir pristine upstream, `chainsmoker` = ligne produit) — voir `SYNC.md`.
-- Releases publiées par la CI au push d'un tag `3.*` sur `chainsmoker` (10 artefacts, 3 OS).
+- Releases publiées par la CI au push d'un tag `3.*` sur `chainsmoker` (zip Rust/Tauri Windows seul depuis le retrait des jobs Electron ; la 3.0.56 reste la dernière release à neuf artefacts).
 
 ## Périmètre embarqué dans la 2.0.0
 
@@ -84,8 +84,9 @@ projet**, avec une promesse de non-régression.
   **convention actuelle : 3.0.x** (3.0.1, 3.0.2, …) — pas de saut mineur tant
   qu'un vrai périmètre n'est pas décidé.
 - Chaque **gros changement** doit être versionné et accompagné d'une entrée
-  CHANGELOG (FR/EN) ; la release GitHub (9 artefacts, Windows + Linux + variante Rust/Tauri
-  Windows x64) est publiée par la CI au push du tag `3.*` sur `chainsmoker`.
+  CHANGELOG (FR/EN) ; la release GitHub (zip Rust/Tauri Windows x64 seul depuis le retrait
+  des jobs Electron ; 9 artefacts jusqu'à la 3.0.56 incluse) est publiée par la CI au push
+  du tag `3.*` sur `chainsmoker`.
 - **Aucune régression** : typecheck (web/electron), eslint, svelte-check,
   suite vitest (2150+ tests) verts avant tout bump.
 

@@ -81,6 +81,12 @@ pub mod channel {
     pub const UPDATE_DOWNLOAD_AND_INSTALL: &str = "AppUpdate::DownloadAndInstall";
 
     pub const DIAGNOSTICS_WRITE_LOG: &str = "Diagnostics::WriteLog";
+
+    pub const FFMPEG_CHECK: &str = "Ffmpeg::Check";
+    pub const FFMPEG_DOWNLOAD: &str = "Ffmpeg::Download";
+    pub const FFMPEG_CANCEL: &str = "Ffmpeg::Cancel";
+    pub const FFMPEG_PROGRESS: &str = "Ffmpeg::Progress";
+    pub const FFMPEG_COMPLETED: &str = "Ffmpeg::Completed";
 }
 
 #[cfg(test)]
@@ -159,6 +165,11 @@ mod tests {
                 channel::UPDATE_DOWNLOAD_AND_INSTALL,
             ),
             ("Diagnostics::WriteLog", channel::DIAGNOSTICS_WRITE_LOG),
+            ("Ffmpeg::Check", channel::FFMPEG_CHECK),
+            ("Ffmpeg::Download", channel::FFMPEG_DOWNLOAD),
+            ("Ffmpeg::Cancel", channel::FFMPEG_CANCEL),
+            ("Ffmpeg::Progress", channel::FFMPEG_PROGRESS),
+            ("Ffmpeg::Completed", channel::FFMPEG_COMPLETED),
         ];
         for (name, value) in channels {
             assert!(

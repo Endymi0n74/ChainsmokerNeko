@@ -7,6 +7,7 @@
     } from 'carbon-components-svelte';
     import App from 'carbon-icons-svelte/lib/App.svelte';
     import Bookmark from 'carbon-icons-svelte/lib/Bookmark.svelte';
+    import Catalog from 'carbon-icons-svelte/lib/Catalog.svelte';
     import CopyLink from 'carbon-icons-svelte/lib/CopyLink.svelte';
     import Debug from 'carbon-icons-svelte/lib/Debug.svelte';
     import Doc from 'carbon-icons-svelte/lib/Doc.svelte';
@@ -106,6 +107,14 @@
                 }}
             />
         {/if}
+        <SideNavLink
+            text={'FRAnime'}
+            icon={Catalog}
+            onclick={() => {
+                UI.selectedItem = undefined;
+                UI.contentscreen = '/franime';
+            }}
+        />
         <SideNavLink
             text={'Paste Media URL'}
             icon={CopyLink}

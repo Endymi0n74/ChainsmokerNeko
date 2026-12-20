@@ -28,16 +28,20 @@ Ce fichier ne contient que des règles invariantes. L'état du projet (version, 
 - Pour tout correctif fonctionnel : incrémente la version avec `scripts/bump-version.mjs` (les quatre `package.json` et les manifests Rust/Tauri) et ajoute une entrée au `CHANGELOG.md` et au `CHANGELOG.en.md`.
 - Ne touche pas au lockfile racine : il garde la version upstream.
 - Nom de release : « ChainsmokerNeko <version> », sans `v`, en français et en anglais.
-- Artefacts d'une release : 9 fichiers (3 zips Electron, 3 installeurs NSIS, 1 AppImage, 1 `.deb`,
-  1 zip portable Rust/Tauri Windows x64 `ChainsmokerNeko-Rust-v<version>-win32-x64.zip` construit
-  par le job `bundles-rust`). La variante Rust/Tauri est la seule cible des évolutions : la
-  variante Electron est gelée (plus de nouvelles fonctionnalités ni de correctifs dans
-  `app/electron/src` et ses scripts d'empaquetage, sauf demande explicite de l'utilisateur) ;
-  par défaut ses 8 artefacts restent publiés, reconstruits à partir des sources gelées, tant
-  qu'une décision explicite ne retire pas leurs jobs. `release` attend Windows, Rust et Linux.
-  Les DMG macOS ne sont plus construits : le job `bundles-macos` a été retiré de
-  `.github/workflows/push-ci.yml`. Ne pas réintroduire la promesse de DMG dans la documentation
-  sans rétablir ce job ; `app/electron/scripts/deploy-app.mjs` reste inchangé.
+- Artefacts d'une release : 1 fichier, le zip portable Rust/Tauri Windows x64
+  `ChainsmokerNeko-Rust-v<version>-win32-x64.zip` construit par le job `bundles-rust`. La
+  variante Rust/Tauri est la seule cible des évolutions et la seule publiée : la variante
+  Electron est gelée (plus de nouvelles fonctionnalités ni de correctifs dans `app/electron/src`
+  et ses scripts d'empaquetage, sauf demande explicite de l'utilisateur) et ses jobs CI de
+  paquets (`bundles-windows`, `bundles-linux`) ont été retirés de `.github/workflows/push-ci.yml` ;
+  les paquets Electron ne sont plus construits ni publiés (la 3.0.56 reste la dernière release
+  qui les contient). `release` n'attend que `bundles-rust`, ne télécharge que l'artefact
+  `rust-bundles` et vérifie qu'il contient uniquement
+  `ChainsmokerNeko-Rust-v<tag>-win32-x64.zip` ; le job `ci` ne construit plus l'application
+  Electron (seul le front web est compilé et publié en artefact `web-build` pour `bundles-rust`). Les DMG macOS ne sont plus construits : le job
+  `bundles-macos` a été retiré de `.github/workflows/push-ci.yml`. Ne pas réintroduire la
+  promesse de DMG dans la documentation sans rétablir ce job ; `app/electron/scripts/deploy-app.mjs`
+  reste inchangé.
 - Aucune donnée utilisateur (`userdata`) dans les bundles distribués.
 
 ## 5. i18n

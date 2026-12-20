@@ -89,15 +89,14 @@ npm run test:websites -- MangaDex
 
 ## Bundles
 
-`npm run bundle --workspace app/electron` packages the current build
-(`app/electron/scripts/deploy-app.mjs`). The bundles a release publishes are:
+The release workflow (`.github/workflows/push-ci.yml`) builds a single package: the portable
+Windows x64 Rust/Tauri zip `ChainsmokerNeko-Rust-v<version>-win32-x64.zip`
+(`app/rust/scripts/bundle-x64.mjs`, job `bundles-rust`). The `release` job publishes only that
+file from the `rust-bundles` artifact and checks that it is the only file.
 
-- Windows: portable `.zip` and NSIS `setup.exe` (ia32, x64, arm64)
-- Linux: `.AppImage` and `.deb` (amd64), plus a `.snap` attempt which is skipped when
-  `snapcraft` is not installed
-
-The release workflow (`.github/workflows/push-ci.yml`) builds those two families and `release`
-publishes exactly what the `bundles-windows` and `bundles-linux` jobs upload.
+Electron packages (Windows `.zip`/`setup.exe`, Linux `.AppImage`/`.deb`) and macOS DMGs are no
+longer built or published; the last release containing them is 3.0.56. `npm run bundle
+--workspace app/electron` still exists for local development only.
 
 ## Launch
 

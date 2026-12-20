@@ -5,6 +5,7 @@ mod cloudflare;
 mod cookie_sync;
 mod diagnostics;
 mod fetch_provider;
+mod ffmpeg;
 mod ipc;
 mod paths;
 mod server;

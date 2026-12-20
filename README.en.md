@@ -9,10 +9,11 @@ An autonomous fork of [HaruNeko](https://github.com/manga-download/haruneko) (fo
 HakuNeko): a desktop downloader for manga, anime and novels.
 
 The **`3.0.x`** product line lives on the `chainsmoker` branch; `master` stays a pristine
-mirror of upstream. CI builds the Windows and Linux bundles on every tag, and an installed
-app updates itself from the releases. Since 3.0.55, a Windows Rust/Tauri variant is published
-in parallel with the Electron packages; it is now the only evolution target, while the
-Electron packages stay published as-is.
+mirror of upstream. A Windows Rust/Tauri variant has been published since 3.0.55; it is now
+the only evolution target and the only published variant. CI no longer builds the Electron
+packages: the `bundles-windows` and `bundles-linux` jobs were removed and upcoming releases
+contain only the Rust/Tauri zip (3.0.56 remains the last release with Electron packages). The
+installed Rust/Tauri zip updates itself from the releases.
 
 > **Status**: feature-complete and paused. The latest release is **3.0.56**.
 
@@ -24,29 +25,25 @@ Electron packages stay published as-is.
 
 **3.0.56** is the latest published release.
 
-| Platform | Packages | Status |
+| Platform | Package | Status |
 |---|---|---|
-| Windows 10/11 x64 · ia32 · arm64 | portable `.zip` or `setup.exe` (NSIS) | portable x64 zip validated in real use (3.0.52) and checked on a profile copy (3.0.54, 3.0.55); others untested |
-| Windows 10/11 x64 · Rust/Tauri variant | portable `ChainsmokerNeko-Rust-v3.0.56-win32-x64.zip` | variant published in parallel, now the only evolution target; 3.0.56 zip checked in a sandbox (startup, separate profile, no migration); automatic update from 3.0.56 |
-| Linux x64 | `.AppImage`, `.deb` (amd64) | untested |
+| Windows 10/11 x64 · Rust/Tauri variant | portable `ChainsmokerNeko-Rust-v3.0.56-win32-x64.zip` | only evolution target and only variant published in upcoming releases; 3.0.56 zip checked in a sandbox (startup, separate profile, no migration); automatic update from 3.0.56 |
 
-3.0.56 ships nine artifacts: the eight usual Electron packages and a portable zip for the
-Rust/Tauri variant (`ChainsmokerNeko-Rust-v3.0.56-win32-x64.zip`, Tauri 2 and WebView2,
-`ChainsmokerNeko-Rust.exe` with the `web/` folder next to it). The Rust variant now has the
-automatic update: it asks the latest GitHub release (at most one query per hour), downloads
-the new zip, replaces its files and restarts. Note for the Rust zip 3.0.55 → 3.0.56: 3.0.55
-does not have the updater yet, so download 3.0.56 once by hand; later updates to 3.0.57 and
-above happen inside the app. The Rust variant keeps a separate profile
-(`%APPDATA%\ChainsmokerNeko-Rust`) and does not migrate Electron data; its portable mode
-depends on a build feature (`--features portable`) and the `web/index.html` folder is checked
-before the profile is created. On the Electron side, the arguments of the updater relaunch
-script are always quoted (an argument containing `&` or `|` no longer breaks the relaunch);
-the automatic restart after the built-in update stays the one fixed in 3.0.55. The Rust/Tauri
-variant is now the only evolution target; the Electron variant is frozen and its packages stay
-published as-is. The portable Electron x64 zip was checked on a
-copy of the real profile in 3.0.54 and 3.0.55 and validated in real use in 3.0.52 (formerly
-3.0.49): the `setup.exe`, the other Windows builds and Linux are produced by CI but have not
-been exercised — Linux artifacts carry `.untested` in their file names.
+The Electron packages for Windows and Linux are no longer built or published: 3.0.56
+remains available with its nine artifacts (the eight Electron packages and the Rust zip) and
+Electron installations stay on 3.0.56, since their automatic updater no longer has an
+Electron archive to download in upcoming releases.
+
+The Rust/Tauri variant (`ChainsmokerNeko-Rust-v3.0.56-win32-x64.zip`, Tauri 2 and WebView2,
+`ChainsmokerNeko-Rust.exe` with the `web/` folder next to it) has the automatic update: it
+asks the latest GitHub release (at most one query per hour), downloads the new zip, replaces
+its files and restarts. Note for the Rust zip 3.0.55 → 3.0.56: 3.0.55 does not have the
+updater yet, so download 3.0.56 once by hand; later updates to 3.0.57 and above happen
+inside the app. The Rust variant keeps a separate profile (`%APPDATA%\ChainsmokerNeko-Rust`)
+and does not migrate Electron data; its portable mode depends on a build feature
+(`--features portable`) and the `web/index.html` folder is checked before the profile is
+created. The Rust variant's **FRAnime** page resolves the `uqload`, `filemoon` and `sendvid`
+players and downloads videos with the `ffmpeg.exe` bundled in the zip.
 
 macOS is no longer distributed: the x64 and arm64 DMGs have not been built since 3.0.49.
 
@@ -86,13 +83,14 @@ macOS is no longer distributed: the x64 and arm64 DMGs have not been built since
 
 ## 🔧 Development
 
-Node.js 24 is required.
+Node.js 24 is required. The web frontend is shared; the published variant is Rust/Tauri
+(`app/rust/README.md`, script `app/rust/run.ps1`).
 
 ```bash
 npm ci
 npm run build:web
-npm run build --workspace=app/electron
-./node_modules/electron/dist/electron.exe ./app/electron/build
+npm run build --workspace=app/electron   # also prepares app/electron/build/web (used by bundles-rust)
+./node_modules/electron/dist/electron.exe ./app/electron/build   # frozen Electron variant, development only
 ```
 
 Other useful commands:
@@ -101,7 +99,7 @@ Other useful commands:
 npm run check        # manifest versions + typecheck/lint for every workspace
 npm test             # unit suites (web, Electron, NW)
 npm run test:e2e     # end-to-end flows
-npm run bundle:x64   # local Windows x64 bundle
+npm run bundle:x64   # local Electron Windows x64 bundle (development)
 ```
 
 ## 📚 Documentation
@@ -110,7 +108,7 @@ npm run bundle:x64   # local Windows x64 bundle
   (every published version must be documented in both logs).
 - [SYNC.md](SYNC.md) — branch policy and upstream merge procedure.
 - [ROADMAP.md](ROADMAP.md) — scope and vision.
-- [app/rust/README.md](app/rust/README.md) — Rust/Tauri variant (Windows, the only evolution target).
+- [app/rust/README.md](app/rust/README.md) — Rust/Tauri variant (Windows, the only published variant).
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md).
 
 ## 📄 License

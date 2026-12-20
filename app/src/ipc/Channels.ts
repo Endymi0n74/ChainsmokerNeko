@@ -175,3 +175,25 @@ export namespace Diagnostics {
         WriteLog = 'Diagnostics::WriteLog',
     }
 }
+
+/** Supported IPC Channels for the bundled ffmpeg downloader (Rust variant). */
+export namespace Ffmpeg {
+
+    /** Send from the Main process and received in the Render process. */
+    export enum Web {
+        /** Channel for download progress events, payload: `{ id: string, bytes?: number, timeSeconds?: number, speed?: string }` */
+        Progress = 'Ffmpeg::Progress',
+        /** Channel for download completion events, payload: `{ id: string, ok: boolean, cancelled: boolean, outputPath?: string, error?: string }` */
+        Completed = 'Ffmpeg::Completed',
+    }
+
+    /** Send from the Render process and received in the Main process. */
+    export enum App {
+        /** Channel for IPC callback with signature: `() => Promise<{ available: boolean, path?: string, version?: string, downloadDirectory: string, error?: string }>` */
+        Check = 'Ffmpeg::Check',
+        /** Channel for IPC callback with signature: `(id: string, url: string, folder: string, fileName: string) => Promise<{ id: string, outputPath: string }>` */
+        Download = 'Ffmpeg::Download',
+        /** Channel for IPC callback with signature: `(id: string) => Promise<void>` */
+        Cancel = 'Ffmpeg::Cancel',
+    }
+}

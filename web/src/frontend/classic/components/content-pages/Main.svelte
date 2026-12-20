@@ -1,9 +1,10 @@
 <script lang="ts">
     import Logo from '../../../../img/logo.png';
-    import { Tile } from 'carbon-components-svelte';
+    import { ClickableTile, Tile } from 'carbon-components-svelte';
     import { fade } from 'svelte/transition';
     import Suggestions from '../Suggestions.svelte';
     import WhatsNew from './WhatsNew.svelte';
+    import { Store as UI } from '../../stores/Stores.svelte';
 </script>
 
 <div id="Home" in:fade>
@@ -27,6 +28,20 @@
             <a href="https://github.com/manga-download/hakuneko" rel="noopener" target="_blank">HakuNeko</a>
             — all credits for the original work go to their authors.
         </p>
+    </Tile>
+    <Tile class="border" style="margin-bottom:1em;">
+        <ClickableTile
+            id="FranimeTile"
+            on:click={() => {
+                UI.selectedItem = undefined;
+                UI.contentscreen = '/franime';
+            }}
+        >
+            <h4 style="text-align:center;">FRAnime — catalogue, flux et téléchargement</h4>
+            <p style="text-align:center;font-size:0.85em;opacity:0.8;">
+                Résolution des lecteurs uqload, filemoon et sendvid, téléchargement via ffmpeg embarqué.
+            </p>
+        </ClickableTile>
     </Tile>
     <Suggestions />
     <WhatsNew />

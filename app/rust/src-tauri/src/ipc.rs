@@ -7,6 +7,7 @@ use crate::{
     cookie_sync,
     diagnostics::{append_renderer_log, log},
     fetch_provider,
+    ffmpeg,
     update,
     windows::{
         close_splash, execute_script, main_window, open_remote_window, open_splash,
@@ -271,6 +272,20 @@ pub async fn ipc_invoke(
         }
         channels::DIAGNOSTICS_WRITE_LOG => {
             append_renderer_log(arg_str(&args, 0).unwrap_or(""));
+            Ok(Value::Null)
+        }
+        channels::FFMPEG_CHECK => Ok(ffmpeg::status()),
+        channels::FFMPEG_DOWNLOAD => {
+            let id = arg_str(&args, 0)
+                .ok_or_else(|| "Identifiant de telechargement manquant.".to_string())?;
+            let url = arg_str(&args, 1)
+                .ok_or_else(|| "URL de flux manquante.".to_string())?;
+            let folder = arg_str(&args, 2).unwrap_or("");
+            let file_name = arg_str(&args, 3).unwrap_or("video.mp4");
+            ffmpeg::start(&app, id, url, folder, file_name)
+        }
+        channels::FFMPEG_CANCEL => {
+            ffmpeg::cancel(arg_str(&args, 0).unwrap_or(""));
             Ok(Value::Null)
         }
         _ => {

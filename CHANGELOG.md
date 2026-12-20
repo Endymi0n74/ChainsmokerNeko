@@ -3,6 +3,52 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [Non publié]
+
+### Ajouté
+
+- **FRAnime (phase 1, variante Rust/Tauri)** : nouvelle page `/franime` (entrée dans la barre
+  latérale et tuile sur l'accueil) pour parcourir le catalogue FRAnime, rechercher un anime,
+  choisir saison, épisode, langue (VF/VO) et lecteur supporté, résoudre le flux puis le télécharger.
+  - **Résolution API** (`web/src/engine/franime/`) : catalogue mis en cache 15 min, requêtes avec
+    `Origin`/`Referer` FRAnime (transmis par les en-têtes `X-FetchAPI-*` de la variante Rust),
+    appels sérialisés avec au moins 1,5 s d'intervalle, réessais exponentiels sur HTTP 429 et
+    décodage des paramètres `watch2` (base64url, puis hexadécimal, puis XOR sur un octet, les
+    paramètres leurres étant ignorés).
+  - **Extracteurs** : `uqload` (déballage du packer JS puis lecture de l'URL HLS, sans reconstruire
+    l'adresse depuis le code d'embed), `sendvid` (normalisation de `/embed/embed/<id>` et lecture
+    du MP4 CDN signé) et `filemoon` (attestation d'appareil ECDSA P-256 via WebCrypto, preuve de
+    travail `gr`/`wr`, jeton captcha et déchiffrement AES-256-GCM du playback avec la clé
+    `key_parts[version]` + `key_parts[31 - version]`). Les lecteurs non pris en charge (dont
+    sibnet, qui répond 403) sont signalés comme non supportés ; vidmoly n'est pas activé.
+  - **ffmpeg embarqué** : binaire FFmpeg 6.0 essentials (GPL v3, `ffmpeg.exe` +
+    `FFMPEG-LISEZMOI.txt`) téléchargé au packaging depuis une URL figée et vérifié par SHA-256
+    (`--prepare-ffmpeg`, `--ffmpeg` ou `CHAINSMOKERNEKO_FFMPEG` pour un binaire local). Canaux IPC
+    `Ffmpeg::Check`, `Ffmpeg::Download`, `Ffmpeg::Cancel`, événements `Ffmpeg::Progress` et
+    `Ffmpeg::Completed` ; ffmpeg est lancé sans fenêtre avec `-c copy`, la progression
+    (`total_size`, `out_time_us`, `speed`) est affichée, l'annulation arrête le processus et
+    supprime le fichier partiel. Le suivi du téléchargement reste disponible en changeant de
+    page ou d'épisode, et un second téléchargement vers le même fichier est refusé. Les vidéos
+    sont enregistrées dans
+    `%USERPROFILE%\Downloads\ChainsmokerNeko\FRAnime\<titre>\Saison N` (surcharge
+    `CHAINSMOKERNEKO_DOWNLOAD_DIR`) ; dossiers et noms de fichiers sont assainis contre les
+    traversées de chemins et les noms réservés Windows. ffmpeg est cherché dans
+    `CHAINSMOKERNEKO_FFMPEG`, à côté de l'exécutable, dans `.tmp/ffmpeg` en développement puis dans
+    `PATH`.
+
+### Modifié
+
+- **Releases limitées au zip Rust/Tauri** : les jobs CI `bundles-windows` et `bundles-linux`
+  (paquets Electron Windows et Linux) ont été retirés de `.github/workflows/push-ci.yml` ; le job
+  `ci` ne construit plus l'application Electron (seul le front web est compilé, publié en
+  artefact `web-build` consommé par `bundles-rust`) ; `release` n'attend plus que `bundles-rust`,
+  ne télécharge que l'artefact `rust-bundles` et vérifie qu'il contient uniquement
+  `ChainsmokerNeko-Rust-v<tag>-win32-x64.zip` avant de publier. Les prochaines releases ne
+  publient donc plus que ce zip (la 3.0.56 reste la dernière release avec les neuf artefacts ;
+  les installations Electron restent en 3.0.56, leur mise à jour automatique n'ayant plus
+  d'archive Electron à télécharger). README FR/EN, `app/rust/README.md`, le guide de
+  développement et la règle de release dans `AGENTS.md` mis à jour.
+
 ## [3.0.56] - 2026-12-19
 
 ### Ajouté

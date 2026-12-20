@@ -66,59 +66,11 @@ jobs:
         run: npm run check --workspace=app/nw
       - name: Build Web Application
         run: npm run build --workspace=web
-      - name: Build Electron Application
-        run: npm run build --workspace=app/electron
-      - name: Upload Build Artifact
+      - name: Upload Web Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: electron-build
-          path: app/electron/build
-          if-no-files-found: error
-
-  bundles-windows:
-    name: Build Windows bundles (x64)
-    needs: ci
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-      - name: Install NodeJS
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          # Node 24 latest (npm 11.6+) : applique le champ racine `allowScripts`
-          # (prepare websocket-rpc autorisé, postinstall nw/carbon bloqués).
-          # Épinglé 24.0.0 avant → npm 11.3.0 ignorait allowScripts et lançait
-          # le postinstall nw (crash @node-rs/crc32 natif sur ubuntu).
-      - name: Cache Electron
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/electron-zips
-          key: electron-zips-${{ runner.os }}-${{ hashFiles('app/electron/package.json') }}
-      - name: Download Build Artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: electron-build
-          path: app/electron/build
-      - name: Install NSIS
-        shell: pwsh
-        run: choco install nsis -y --no-progress
-      - name: Create Windows Bundles
-        working-directory: app/electron
-        env:
-          HAKUNEKO_ELECTRON_CACHE: ${{ runner.temp }}/electron-zips
-        run: node ./scripts/deploy-app.mjs
-      - name: List Bundle Files
-        working-directory: app/electron
-        shell: bash
-        run: echo "=== Bundle contents ===" && ls -la bundle/ && echo "=== File count ===" && find bundle -type f | wc -l
-      - name: Upload Bundle Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-bundles
-          path: app/electron/bundle/
+          name: web-build
+          path: web/build
           if-no-files-found: error
 
   bundles-rust:
@@ -134,14 +86,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Download Build Artifact
+      - name: Download Web Build Artifact
         uses: actions/download-artifact@v4
         with:
-          name: electron-build
-          path: app/electron/build
-      - name: Stage Web Build
-        shell: bash
-        run: mkdir -p web/build && cp -r app/electron/build/web/. web/build/
+          name: web-build
+          path: web/build
       - name: Install Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
       - name: Test Rust Application
@@ -160,57 +109,9 @@ jobs:
           path: app/rust/bundle/
           if-no-files-found: error
 
-  bundles-linux:
-    name: Build Linux bundles (AppImage, deb)
-    needs: ci
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-      - name: Install NodeJS
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          # Node 24 latest (npm 11.6+) : applique le champ racine `allowScripts`
-          # (prepare websocket-rpc autorisé, postinstall nw/carbon bloqués).
-          # Épinglé 24.0.0 avant → npm 11.3.0 ignorait allowScripts et lançait
-          # le postinstall nw (crash @node-rs/crc32 natif sur ubuntu).
-      - name: Cache Electron
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/electron-zips
-          key: electron-zips-${{ runner.os }}-${{ hashFiles('app/electron/package.json') }}
-      - name: Cache NPM Packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: npm-${{ runner.os }}-${{ hashFiles('**/package.json') }}
-          restore-keys: |
-            npm-${{ runner.os }}-
-      - name: Install NPM Packages
-        run: npm ci
-      - name: Download Build Artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: electron-build
-          path: app/electron/build
-      - name: Create Linux Bundles
-        working-directory: app/electron
-        env:
-          HAKUNEKO_ELECTRON_CACHE: ${{ runner.temp }}/electron-zips
-        run: node ./scripts/deploy-app.mjs
-      - name: Upload Bundle Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-bundles
-          path: app/electron/bundle/
-          if-no-files-found: error
-
   release:
     name: Publish release
-    needs: [bundles-windows, bundles-rust, bundles-linux]
+    needs: [bundles-rust]
     # Fired on 3.x version tags (e.g. 3.0.4) - never on master (pristine
     # upstream).
     if: startsWith(github.ref, 'refs/tags/3.')
@@ -225,18 +126,18 @@ jobs:
       - name: Read tag from git ref
         id: version
         run: echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
-      - name: Download All Bundle Artifacts
+      - name: Download Rust Bundle Artifact
         uses: actions/download-artifact@v4
         with:
-          pattern: "*-bundles"
+          name: rust-bundles
           path: release-bundles
-          merge-multiple: true
-      - name: List Release Files
+      - name: Check Release Files
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          echo "=== Release bundles ==="
           ls -la release-bundles/
-          echo "=== Total files ==="
-          find release-bundles -type f | wc -l
+          test "$(find release-bundles -maxdepth 1 -type f | wc -l)" -eq 1
+          test -f "release-bundles/ChainsmokerNeko-Rust-v${TAG}-win32-x64.zip"
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
