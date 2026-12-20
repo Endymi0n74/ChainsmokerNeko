@@ -11,7 +11,8 @@ application desktop de téléchargement de mangas, d'animes et de romans.
 La ligne produit **`3.0.x`** vit sur la branche `chainsmoker` ; `master` reste un miroir
 pristine de l'amont. Les paquets Windows et Linux sont construits par la CI à chaque tag,
 et l'application installée se met à jour elle-même depuis les releases. Depuis la 3.0.55, une
-variante Windows Rust/Tauri est publiée en parallèle des paquets Electron.
+variante Windows Rust/Tauri est publiée en parallèle des paquets Electron ; c'est désormais la
+seule cible des évolutions, les paquets Electron restant publiés à l'identique.
 
 > **Statut** : projet abouti, mis en pause. La dernière release est la **3.0.56**.
 
@@ -26,7 +27,7 @@ La **3.0.56** est la dernière release publiée.
 | Plateforme | Paquets | État |
 |---|---|---|
 | Windows 10/11 x64 · ia32 · arm64 | `.zip` portable ou `setup.exe` (NSIS) | zip portable x64 validé en usage réel (3.0.52) et contrôlé sur une copie du profil (3.0.54, 3.0.55) ; autres non testés |
-| Windows 10/11 x64 · variante Rust/Tauri | `ChainsmokerNeko-Rust-v3.0.56-win32-x64.zip` portable | variante publiée en parallèle ; zip 3.0.56 contrôlé en sandbox (démarrage, profil séparé, sans migration) ; mise à jour automatique à partir de la 3.0.56 |
+| Windows 10/11 x64 · variante Rust/Tauri | `ChainsmokerNeko-Rust-v3.0.56-win32-x64.zip` portable | variante publiée en parallèle, seule cible des évolutions ; zip 3.0.56 contrôlé en sandbox (démarrage, profil séparé, sans migration) ; mise à jour automatique à partir de la 3.0.56 |
 | Linux x64 | `.AppImage`, `.deb` (amd64) | non testé |
 
 La 3.0.56 embarque neuf artefacts : les huit paquets Electron habituels et un zip portable
@@ -41,8 +42,9 @@ migre pas les données Electron ; son mode portable dépend d'une option de comp
 (`--features portable`) et le dossier `web/index.html` est vérifié avant de créer le profil.
 Côté Electron, les arguments du script de relance de l'updater sont toujours entre guillemets
 (un argument contenant `&` ou `|` ne casse plus la relance) ; le redémarrage automatique après
-mise à jour intégrée reste celui corrigé en 3.0.55. Les deux variantes sont maintenues en
-parallèle pendant quelques versions. Le zip portable Electron x64 a été contrôlé sur une copie
+mise à jour intégrée reste celui corrigé en 3.0.55. La variante Rust/Tauri est désormais la
+seule cible des évolutions ; la variante Electron est gelée et ses paquets restent publiés à
+l'identique. Le zip portable Electron x64 a été contrôlé sur une copie
 du profil réel en 3.0.54 et 3.0.55 et validé en usage réel en 3.0.52 (auparavant 3.0.49) :
 le `setup.exe`, les autres builds Windows et Linux sont produits par la CI mais n'ont pas été
 exercés — les artefacts Linux portent `.untested` dans leur nom.
@@ -111,7 +113,7 @@ npm run bundle:x64   # bundle Windows x64 local
   (toute version publiée doit y être documentée dans les deux journaux).
 - [SYNC.md](SYNC.md) — politique de branches et procédure de fusion amont.
 - [ROADMAP.md](ROADMAP.md) — périmètre et vision.
-- [app/rust/README.md](app/rust/README.md) — variante Rust/Tauri (Windows, publiée en parallèle).
+- [app/rust/README.md](app/rust/README.md) — variante Rust/Tauri (Windows, seule cible des évolutions).
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md).
 
 ## 📄 Licence

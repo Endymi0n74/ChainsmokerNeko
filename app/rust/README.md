@@ -1,6 +1,6 @@
 # Variante Rust / Tauri (Windows)
 
-Variante Windows de ChainsmokerNeko (Tauri 2 + Rust + WebView2), publiée en parallèle des paquets Electron à partir de la 3.0.55 pendant quelques versions. Le front web est le même que celui d'Electron. La version courante est celle de `src-tauri/Cargo.toml` et de `package.json` (alignées par `check:versions`).
+Variante Windows de ChainsmokerNeko (Tauri 2 + Rust + WebView2), publiée en parallèle des paquets Electron à partir de la 3.0.55 ; c'est désormais la seule cible des évolutions (les paquets Electron sont gelés et restent publiés à l'identique). Le front web est le même que celui d'Electron. La version courante est celle de `src-tauri/Cargo.toml` et de `package.json` (alignées par `check:versions`).
 
 ## Télécharger et lancer
 
