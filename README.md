@@ -93,7 +93,7 @@ Node.js 24 requis. Le front web est partagé ; la variante publiée est Rust/Tau
 ```bash
 npm ci
 npm run build:web
-npm run build --workspace=app/electron   # prépare aussi app/electron/build/web (utilisé par bundles-rust)
+npm run build --workspace=app/electron   # prépare aussi app/electron/build/web (développement seulement ; bundles-rust consomme l'artefact web-build)
 ./node_modules/electron/dist/electron.exe ./app/electron/build   # variante Electron gelée, développement seulement
 ```
 

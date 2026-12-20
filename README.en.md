@@ -89,7 +89,7 @@ Node.js 24 is required. The web frontend is shared; the published variant is Rus
 ```bash
 npm ci
 npm run build:web
-npm run build --workspace=app/electron   # also prepares app/electron/build/web (used by bundles-rust)
+npm run build --workspace=app/electron   # also prepares app/electron/build/web (development only; bundles-rust uses the web-build artifact)
 ./node_modules/electron/dist/electron.exe ./app/electron/build   # frozen Electron variant, development only
 ```
 
