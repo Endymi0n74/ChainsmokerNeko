@@ -246,18 +246,17 @@ app/electron/scripts/             → deploy-app.mjs, bundle-app-{zip,nsis,appim
 
 ## 7. CI/CD (`push-ci.yml`)
 
-Pipeline **4 jobs en cascade** à chaque push non-docs (paths-ignore : `**/*.md`, `docs/**`, `MEMORY.md`) — en pratique sur `chainsmoker` (jamais de push direct sur `master`, upstream vierge) ; PRs via `pull-request-ci.yml`:
+Pipeline **3 jobs en cascade** à chaque push non-docs (paths-ignore : `**/*.md`, `docs/**`, `MEMORY.md`) — en pratique sur `chainsmoker` (jamais de push direct sur `master`, upstream vierge) ; PRs via `pull-request-ci.yml`:
 
 | Job | Runner | Contenu |
 |-----|--------|---------|
-| ci | ubuntu | typecheck web/electron/nw + eslint + svelte-check + vue-tsc + build web/electron |
-| bundles-windows | ubuntu | zip x64 + NSIS (3 arches) via deploy-app.mjs |
-| bundles-linux | ubuntu | AppImage + .deb x64 (snap skip si absent) |
-| release | ubuntu | publie "ChainsmokerNeko <version>" avec les 8 artefacts (Windows + Linux) |
+| ci | ubuntu | check:versions, npm ci, typecheck/lint web + electron + nw, svelte-check, vue-tsc, build web (artefact `web-build`) |
+| bundles-rust | windows | cargo test + build Rust (`--features portable`), `bundle-x64.mjs`, artefact `rust-bundles` (zip portable x64) |
+| release | ubuntu | si tag `3.*` : publie "ChainsmokerNeko <version>" avec l'unique zip Rust (vérifie son nom exact) |
 
-- **Cache**: `${{ runner.temp }}/electron-zips` (clé par OS + `package.json` hash)
-- **Artefacts** : 3 zip Windows (x64/ia32/arm64), 3 NSIS (x64/ia32/arm64), AppImage, .deb — 8 fichiers (plus de DMG macOS depuis le retrait du job `bundles-macos`)
-- **Release** : "ChainsmokerNeko <version>" (release nommée, pas nightly), `--latest=false`, `--generate-notes`
+- **Caches**: paquets npm (`~/.npm`, clé par `package.json`) et binaire Electron (`~/.cache/electron`)
+- **Artefacts publiés** : 1 seul fichier, `ChainsmokerNeko-Rust-v<version>-win32-x64.zip` (variante Electron gelée : jobs `bundles-windows`/`bundles-linux` et `bundles-macos` retirés)
+- **Release** : "ChainsmokerNeko <version>" (release nommée, pas nightly), `--generate-notes` ; suppression préalable d'une release existante du même tag
 - **Déclenchement release** : push d'un tag `3.*` sur `chainsmoker` (condition `startsWith(github.ref, 'refs/tags/3.')`) — jamais sur `master` (pristine) ; la release prend le nom du tag poussé (`github.ref_name`)
 - ⚠️ Pas d'unicode dans commentaires YAML GitHub
 - ⚠️ Pas `${{ runner.* }}` dans bloc `env:` de job
@@ -1559,6 +1558,6 @@ fork maintient). Une fusion naïve casse le build. Politique appliquée lors du 
 
 - **Demande utilisateur** : « Dans .github/workflows/push-ci.yml, remplace le motif paths-ignore `*.md` par `**/*.md` pour que les retouches de app/rust/README.md ne relancent plus toute la CI Windows inutilement. »
 - **Changement** : `.github/workflows/push-ci.yml`, `paths-ignore` : `- "*.md"` → `- "**/*.md"` (une ligne, +1/−1) ; `- "MEMORY.md"` conservé (redondant avec `**/*.md`, sans effet) et `- "docs/**"` inchangé (couvre aussi les fichiers non-Markdown de `docs/`). Vérifié avec `path.matchesGlob` (Node 24) : `README.md`, `MEMORY.md`, `app/rust/README.md`, `docs/a.md`, `src/x.md` ignorés ; `.github/workflows/push-ci.yml`, `web/src/a.ts`, `app/rust/src-tauri/src/ffmpeg.rs`, `app/rust/README.txt` déclenchent la CI. Aucun parseur YAML local (`yaml`/`js-yaml` absents) : ligne structurellement inchangée (scalaire entre guillemets dans la séquence), non vérifiée par un parseur.
-- **Docs** : `MEMORY.md` §7 (pipeline) et leçon « Un push de doc ne lance pas la CI » mis à jour ; mention « paths-ignore `**/*.md` non retenu » de l'addendum 82 remplacée par le renvoi à cet addendum. `AGENTS.md` ne mentionne pas `paths-ignore` (rien à changer).
+- **Docs** : `MEMORY.md` §7 (pipeline) et leçon « Un push de doc ne lance pas la CI » mis à jour ; mention « paths-ignore `**/*.md` non retenu » de l'addendum 82 remplacée par le renvoi à cet addendum. `AGENTS.md` ne mentionne pas `paths-ignore` (rien à changer). Tableau des jobs de §7 rafraîchi après audit : il décrivait encore `bundles-windows`/`bundles-linux`, 8 artefacts et un cache `runner.temp` disparus ; il liste maintenant les 3 jobs réels (`ci`, `bundles-rust`, `release`), l'unique zip Rust et les caches npm/Electron.
 - **Audit unique (`freebuff-auditor`)** : scores SPEC 10/10, DESIGN 9/10, CORRECTNESS 8/10, QUALITY 8/10. Aucun correctif de code ; mise à jour `MEMORY.md` appliquée. Non fait : suppression de l'entrée redondante `MEMORY.md` de `paths-ignore` (hors demande minimale).
 - **Commit et push (21 décembre 2026)** : commit `80f4858fc` (les deux fichiers), poussé sur `fork/chainsmoker` avec `SKIP_PREFLIGHT=1` (changement limité à un fichier YAML de CI et à `MEMORY.md` ; les portes pre-push ne couvrent pas le YAML). Le push touche `.github/workflows/push-ci.yml`, donc il déclenche la CI de branche : run `50764000256` vert (`Typecheck & Build` et `Build Rust bundle (Windows x64)` succès, `Publish release` ignoré). Vérification réelle du motif : ce commit docs (MEMORY.md seul) ne lance aucun run.
