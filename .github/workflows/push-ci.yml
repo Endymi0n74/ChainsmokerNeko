@@ -3,7 +3,7 @@ name: Push (CI)
 on:
   push:
     paths-ignore:
-      - "*.md"
+      - "**/*.md"
       - "docs/**"
       - "MEMORY.md"
   workflow_dispatch:
