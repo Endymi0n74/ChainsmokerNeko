@@ -5,6 +5,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.58] - 2026-12-22
+
+### Fixed
+
+- **MangaFire**: updated the HMAC signing key, the AES-GCM decryption key and the `vrf` token
+  prefix (`c73`), which caused a `403 key_retired` refusal from the v2 API; the e2e test now
+  follows the current title (`Gun Clover`) and the v2 identifiers of chapter 60.
+
 ## [3.0.57] - 2026-12-20
 
 ### Added

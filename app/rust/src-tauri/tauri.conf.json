@@ -1,7 +1,7 @@
 {
     "$schema": "https://schema.tauri.app/config/2",
     "productName": "ChainsmokerNeko Rust",
-    "version": "3.0.57",
+    "version": "3.0.58",
     "identifier": "com.chainsmokerneko.rust",
     "build": {
         "frontendDist": "../../../web/build"

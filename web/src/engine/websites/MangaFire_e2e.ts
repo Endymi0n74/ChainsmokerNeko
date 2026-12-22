@@ -11,11 +11,11 @@ new TestFixture({
     container: {
         url: 'https://mangafire.to/title/gl3-gun-x-clover',
         id: 'gl3-gun-x-clover',
-        title: 'Gun X Clover',
+        title: 'Gun Clover',
         timeout: 10_000
     },
     child: {
-        id: '156',
+        id: 'chapters/849vl',
         title: 'Ch. 60 Love & Clover (unofficial) (en)'
     },
     entry: {

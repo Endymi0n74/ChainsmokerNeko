@@ -1,6 +1,6 @@
 [package]
 name = "chainsmokerneko-rust"
-version = "3.0.57"
+version = "3.0.58"
 description = "Local Rust/Tauri validation build for ChainsmokerNeko"
 edition = "2021"
 publish = false
