@@ -47,9 +47,9 @@ type APIPaged<T> = {
     };
 };
 
-const API_SIGN_KEY = GetBytesFromHex('24e4974e56764a1320c9461fda6420c4148f2d8cd9c6485abd5f01bf030ca755');
-const API_DATA_KEY = GetBytesFromHex('fa5bc870776521c5137b5235e36aebe06b6765d06be3ee42a0c188c956fe0a2e');
-const VRF_PREFIX = 'c73';
+const API_SIGN_KEY = GetBytesFromHex('11009294a82bbc96df287b9a2330aa9af53eced1b503baf0ea33b90c62496bde');
+const API_DATA_KEY = GetBytesFromHex('bf7952b9a993daa14668430b2b9fe7afa2a4af4af40fd689d6cb50bb3569102d');
+const VRF_PREFIX = 'hc2';
 
 class APIError extends Error {
     constructor(public readonly status: number, message: string) {

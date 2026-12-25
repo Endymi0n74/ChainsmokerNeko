@@ -3,6 +3,14 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.59] - 2026-12-25
+
+### Corrigé
+
+- **MangaFire** : mise à jour des clés de signature HMAC et de déchiffrement AES-GCM et du
+  préfixe du jeton `vrf` (`hc2`), qui provoquaient un refus `403 key_retired` de l'API v2. Le
+  protocole et le test e2e (`Gun Clover`, chapitre 60) restent inchangés.
+
 ## [3.0.58] - 2026-12-22
 
 ### Corrigé
