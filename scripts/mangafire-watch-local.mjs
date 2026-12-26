@@ -7,11 +7,12 @@ import { fileURLToPath } from 'node:url';
  * Local MangaFire API watch: runs scripts/mangafire-check.mjs from this PC (whose network is not
  * blocked by Cloudflare, unlike GitHub-hosted runners) and opens or updates a GitHub issue with
  * gh when the API answers key_retired or when the check fails (network error, unexpected or
- * undecodable response, Cloudflare challenge). Started every day by the Windows scheduled task
+ * undecodable response, Cloudflare challenge), and closes the open alerts when the API accepts
+ * the keys again. Started every day by the Windows scheduled task
  * "ChainsmokerNeko-MangaFireWatch" (see scripts/install-mangafire-watch.ps1).
  *
  * Exit codes:
- *   0  API accepts the keys
+ *   0  API accepts the keys (open alerts closed, or closing failed and was logged)
  *   2  key_retired: the GitHub alert was opened or updated
  *   1  check failed or was inconclusive: the failure alert was opened or updated, or the alert itself failed
  *
@@ -86,14 +87,18 @@ function CheckFailedBody(detail) {
     ].join('\n');
 }
 
+function ListOpenIssues() {
+    // List open issues directly instead of using search: the search index can lag right after an issue is created.
+    const open = JSON.parse(RunGh([ 'issue', 'list', '--repo', repo, '--state', 'open', '--limit', '100', '--json', 'number,title' ]) || '[]');
+    return Array.isArray(open) ? open : [];
+}
+
 function PublishAlert(title, body) {
     const issuesEnabled = RunGh([ 'repo', 'view', repo, '--json', 'hasIssuesEnabled', '--jq', '.hasIssuesEnabled' ]);
     if(issuesEnabled !== 'true') {
         throw new Error(`GitHub Issues are disabled on ${repo}; enable them to receive the alert.`);
     }
-    // List open issues directly instead of using search: the search index can lag right after an issue is created.
-    const open = JSON.parse(RunGh([ 'issue', 'list', '--repo', repo, '--state', 'open', '--limit', '100', '--json', 'number,title' ]) || '[]');
-    const existing = Array.isArray(open) ? open.find(issue => issue.title === title) : undefined;
+    const existing = ListOpenIssues().find(issue => issue.title === title);
     if(existing) {
         RunGh([ 'issue', 'comment', String(existing.number), '--repo', repo, '--body', body ]);
         Log(`Alert already open in ${repo}#${existing.number}: added a comment.`);
@@ -101,6 +106,19 @@ function PublishAlert(title, body) {
     }
     const created = RunGh([ 'issue', 'create', '--repo', repo, '--title', title, '--body', body ]);
     Log(`Alert opened in ${repo}: ${created}`);
+}
+
+function CloseAlerts() {
+    const alerts = ListOpenIssues().filter(issue => issue.title === keyRetiredTitle || issue.title === checkFailedTitle);
+    if(alerts.length === 0) {
+        Log('No open alert to close.');
+        return;
+    }
+    const comment = `Le contrôle planifié de l'API MangaFire sur le PC a réussi le ${Today()} : les clés API v2 en place sont acceptées. Fermeture automatique de l'alerte.`;
+    for(const issue of alerts) {
+        RunGh([ 'issue', 'close', String(issue.number), '--repo', repo, '--comment', comment ]);
+        Log(`Alert closed in ${repo}#${issue.number}: ${issue.title}`);
+    }
 }
 
 function main() {
@@ -128,6 +146,13 @@ function main() {
     }
     if(check.status === 0) {
         Log('Watch OK: the API accepts the keys in place.');
+        try {
+            CloseAlerts();
+        } catch (error) {
+            Log(`Could not close open alerts: ${error.message}`);
+            process.exitCode = 1;
+            return;
+        }
         process.exitCode = 0;
         return;
     }
