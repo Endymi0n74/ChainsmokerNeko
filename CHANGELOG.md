@@ -3,6 +3,20 @@
 Toutes les modifications notables de **ChainsmokerNeko** sont documentées dans ce fichier.
 Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [3.0.62] - 2026-12-26
+
+### Ajouté
+
+- **MangaFire** : lecture des clés API directement depuis le site (préchargement de fenêtre qui
+  capture le préfixe `vrf`, la clé de signature HMAC et la clé de déchiffrement AES-GCM) ; les
+  clés enregistrées restent en repli si la lecture échoue. Ajout des volumes multipages dans la
+  liste des chapitres.
+
+### Corrigé
+
+- **BloatGuard** : liste des domaines publicitaires bloqués synchronisée avec le dépôt officiel
+  haruneko (nouveaux domaines et correction d'un motif).
+
 ## [3.0.60] - 2026-12-26
 
 ### Corrigé

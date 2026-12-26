@@ -5,6 +5,19 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.62] - 2026-12-26
+
+### Added
+
+- **MangaFire**: API keys are read directly from the website (window preload capturing the `vrf`
+  prefix, the HMAC signing key and the AES-GCM decryption key); the stored keys remain as a
+  fallback when reading fails. Multi-page volumes are added to the chapter list.
+
+### Fixed
+
+- **BloatGuard**: blocked ad domain list synchronized with the official haruneko repository (new
+  domains and one pattern fix).
+
 ## [3.0.60] - 2026-12-26
 
 ### Fixed
