@@ -6,13 +6,14 @@ import { fileURLToPath } from 'node:url';
 /**
  * Local MangaFire API watch: runs scripts/mangafire-check.mjs from this PC (whose network is not
  * blocked by Cloudflare, unlike GitHub-hosted runners) and opens or updates a GitHub issue with
- * gh when the API answers key_retired. Started every day by the Windows scheduled task
+ * gh when the API answers key_retired or when the check fails (network error, unexpected or
+ * undecodable response, Cloudflare challenge). Started every day by the Windows scheduled task
  * "ChainsmokerNeko-MangaFireWatch" (see scripts/install-mangafire-watch.ps1).
  *
  * Exit codes:
- *   0  API accepts the keys, or check was inconclusive (Cloudflare challenge)
+ *   0  API accepts the keys
  *   2  key_retired: the GitHub alert was opened or updated
- *   1  check or alert failed
+ *   1  check failed or was inconclusive: the failure alert was opened or updated, or the alert itself failed
  *
  * Environment overrides (tests or another fork): MANGAFIRE_CHECK_ORIGIN, MANGAFIRE_WATCH_REPO,
  * GH_CLI. The log is appended to .tmp/mangafire-watch.log.
@@ -21,7 +22,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const logFile = path.join(root, '.tmp', 'mangafire-watch.log');
 const repo = process.env.MANGAFIRE_WATCH_REPO || 'Endymi0n74/ChainsmokerNeko';
 const ghCli = process.env.GH_CLI || 'gh';
-const title = 'Alerte MangaFire : clés API v2 retirées (key_retired)';
+const keyRetiredTitle = 'Alerte MangaFire : clés API v2 retirées (key_retired)';
+const checkFailedTitle = 'Alerte MangaFire : le contrôle quotidien échoue';
 
 function Log(message) {
     const line = `[${new Date().toISOString()}] ${message}`;
@@ -45,10 +47,13 @@ function RunGh(args) {
     return (result.stdout ?? '').trim();
 }
 
-function AlertBody() {
-    const date = new Date().toISOString().slice(0, 10);
+function Today() {
+    return new Date().toISOString().slice(0, 10);
+}
+
+function KeyRetiredBody() {
     return [
-        `Le contrôle planifié de l'API MangaFire sur le PC (tâche planifiée "ChainsmokerNeko-MangaFireWatch") a reçu un refus key_retired le ${date}.`,
+        `Le contrôle planifié de l'API MangaFire sur le PC (tâche planifiée "ChainsmokerNeko-MangaFireWatch") a reçu un refus key_retired le ${Today()}.`,
         '',
         'Les clés API v2 en place dans web/src/engine/websites/MangaFire.ts ne sont plus acceptées par le site.',
         '',
@@ -61,8 +66,27 @@ function AlertBody() {
     ].join('\n');
 }
 
-function OpenAlert() {
-    const body = AlertBody();
+function CheckFailedBody(detail) {
+    const excerpt = (detail || '(aucune sortie)').slice(-1500);
+    return [
+        `Le contrôle planifié de l'API MangaFire sur le PC (tâche planifiée "ChainsmokerNeko-MangaFireWatch") a échoué le ${Today()}.`,
+        '',
+        'Le contrôle n\'a pas pu confirmer que les clés API v2 sont acceptées (erreur réseau, réponse inattendue ou réponse indéchiffrable, ou contrôle non concluant).',
+        '',
+        'Dernières lignes du contrôle :',
+        '```',
+        excerpt,
+        '```',
+        '',
+        'Pour vérifier à la main :',
+        '1. node scripts/mangafire-check.mjs dans D:\\Codex\\haruneko',
+        '2. consulter .tmp/mangafire-watch.log',
+        '',
+        'Fermer ce ticket quand le contrôle quotidien repasse au vert.'
+    ].join('\n');
+}
+
+function PublishAlert(title, body) {
     const issuesEnabled = RunGh([ 'repo', 'view', repo, '--json', 'hasIssuesEnabled', '--jq', '.hasIssuesEnabled' ]);
     if(issuesEnabled !== 'true') {
         throw new Error(`GitHub Issues are disabled on ${repo}; enable them to receive the alert.`);
@@ -92,7 +116,13 @@ function main() {
         if(line.trim()) Log(line);
     }
     if(check.error) {
-        Log(`Check could not run: ${check.error.message}`);
+        const message = `Check could not run: ${check.error.message}`;
+        Log(message);
+        try {
+            PublishAlert(checkFailedTitle, CheckFailedBody(message));
+        } catch (error) {
+            Log(`Alert failed: ${error.message}`);
+        }
         process.exitCode = 1;
         return;
     }
@@ -101,24 +131,22 @@ function main() {
         process.exitCode = 0;
         return;
     }
-    if(check.status === 3) {
-        Log('Watch inconclusive (Cloudflare challenge or equivalent); no alert opened.');
-        process.exitCode = 0;
-        return;
-    }
     if(check.status === 2) {
         Log('API refused the keys with key_retired: opening or updating the GitHub alert.');
         try {
-            OpenAlert();
+            PublishAlert(keyRetiredTitle, KeyRetiredBody());
         } catch (error) {
             Log(`Alert failed: ${error.message}`);
-            process.exitCode = 1;
-            return;
         }
         process.exitCode = 2;
         return;
     }
-    Log(`Watch failed with exit code ${check.status}; no alert opened.`);
+    Log(`Watch failed with exit code ${check.status}: opening or updating the GitHub alert.`);
+    try {
+        PublishAlert(checkFailedTitle, CheckFailedBody(output));
+    } catch (error) {
+        Log(`Alert failed: ${error.message}`);
+    }
     process.exitCode = 1;
 }
 
