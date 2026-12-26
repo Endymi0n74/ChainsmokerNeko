@@ -1,0 +1,88 @@
+name: MangaFire API Watch
+
+on:
+  schedule:
+    # Daily check of the MangaFire API v2 keys stored in MangaFire.ts
+    - cron: '43 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: mangafire-watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check MangaFire API keys
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ${{ github.repository }} @ ${{ github.ref }}
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Install NodeJS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check MangaFire API with current keys
+        id: check
+        run: |
+          set +e
+          node scripts/mangafire-check.mjs > check-output.txt 2>&1
+          status=$?
+          set -e
+          cat check-output.txt
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          if [ "$status" -eq 3 ]; then
+            echo "::warning title=MangaFire check inconclusive::Cloudflare a renvoyé un challenge (HTTP) : contrôle non concluant, clés non signalées comme retirées."
+          elif [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then
+            exit "$status"
+          fi
+      - name: Write job summary
+        if: always()
+        run: |
+          {
+            echo "## Contrôle quotidien de l'API MangaFire"
+            echo ""
+            echo '```'
+            cat check-output.txt 2>/dev/null || true
+            echo '```'
+            echo ""
+            echo "Code de sortie du contrôle : ${{ steps.check.outputs.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Open key_retired alert
+        if: steps.check.outputs.status == '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Alerte MangaFire : clés API v2 retirées (key_retired)"
+          body=$(cat <<EOF
+          Le contrôle quotidien de l'API MangaFire a reçu un refus key_retired le $(date -u +%Y-%m-%d) (run : $RUN_URL).
+
+          Les clés API v2 en place dans web/src/engine/websites/MangaFire.ts ne sont plus acceptées par le site.
+
+          Pour corriger :
+          1. node scripts/mangafire-keys.mjs (Edge sans fenêtre relève les nouvelles clés et vérifie l'API)
+          2. coller les trois constantes dans web/src/engine/websites/MangaFire.ts
+          3. node scripts/bump-version.mjs <version>, compléter les CHANGELOG FR/EN, commit, push, tag 3.* puis vérifier la release
+
+          Fermer ce ticket une fois la version corrigée publiée.
+          EOF
+          )
+          issues_enabled=$(gh repo view ${{ github.repository }} --json hasIssuesEnabled --jq .hasIssuesEnabled)
+          if [ "$issues_enabled" = "true" ]; then
+            existing=$(gh issue list --repo ${{ github.repository }} --state open --search "key_retired in:title" --json number --jq '.[0].number // empty')
+            if [ -n "$existing" ]; then
+              echo "Alerte déjà ouverte : #$existing"
+              gh issue comment --repo ${{ github.repository }} "$existing" --body "$body"
+            else
+              gh issue create --repo ${{ github.repository }} --title "$title" --body "$body"
+            fi
+          else
+            echo "::error title=MangaFire key_retired::Les tickets GitHub sont désactivés sur ce dépôt : l'alerte est l'échec de ce run ($RUN_URL)."
+          fi
+          exit 1
