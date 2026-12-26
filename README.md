@@ -16,7 +16,7 @@ prochaines releases ne contiennent plus que le zip Rust/Tauri (la 3.0.56 reste l
 release avec les paquets Electron). Le zip Rust/Tauri installé se met à jour lui-même depuis
 les releases.
 
-> **Statut** : projet abouti, mis en pause. La dernière release est la **3.0.59**.
+> **Statut** : projet abouti, mis en pause. La dernière release est la **3.0.60**.
 
 🇫🇷 Français · 🇬🇧 [English](README.en.md)
 
@@ -24,18 +24,18 @@ les releases.
 
 👉 **[Dernière release](https://github.com/Endymi0n74/ChainsmokerNeko/releases/latest)**
 
-La **3.0.59** est la dernière release publiée.
+La **3.0.60** est la dernière release publiée.
 
 | Plateforme | Paquet | État |
 |---|---|---|
-| Windows 10/11 x64 · variante Rust/Tauri | `ChainsmokerNeko-Rust-v3.0.59-win32-x64.zip` portable | seule cible des évolutions et seule variante publiée ; mise à jour automatique dans l'application à partir de la 3.0.56 |
+| Windows 10/11 x64 · variante Rust/Tauri | `ChainsmokerNeko-Rust-v3.0.60-win32-x64.zip` portable | seule cible des évolutions et seule variante publiée ; mise à jour automatique dans l'application à partir de la 3.0.56 |
 
 Les paquets Electron Windows et Linux ne sont plus construits ni publiés : la 3.0.56 reste
 disponible avec ses neuf artefacts (les huit paquets Electron et le zip Rust) et les
 installations Electron restent en 3.0.56, leur mise à jour automatique n'ayant plus d'archive
 Electron à télécharger dans les prochaines releases.
 
-La variante Rust/Tauri (`ChainsmokerNeko-Rust-v3.0.59-win32-x64.zip`, Tauri 2 et WebView2,
+La variante Rust/Tauri (`ChainsmokerNeko-Rust-v3.0.60-win32-x64.zip`, Tauri 2 et WebView2,
 exécutable `ChainsmokerNeko-Rust.exe` avec le dossier `web/` à côté) a la mise à jour
 automatique : elle interroge la dernière release GitHub (une requête par heure au maximum),
 télécharge le nouveau zip, remplace ses fichiers puis redémarre. Les mises à jour depuis la

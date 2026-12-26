@@ -15,7 +15,7 @@ packages: the `bundles-windows` and `bundles-linux` jobs were removed and upcomi
 contain only the Rust/Tauri zip (3.0.56 remains the last release with Electron packages). The
 installed Rust/Tauri zip updates itself from the releases.
 
-> **Status**: feature-complete and paused. The latest release is **3.0.59**.
+> **Status**: feature-complete and paused. The latest release is **3.0.60**.
 
 🇫🇷 [Français](README.md) · 🇬🇧 English
 
@@ -23,18 +23,18 @@ installed Rust/Tauri zip updates itself from the releases.
 
 👉 **[Latest release](https://github.com/Endymi0n74/ChainsmokerNeko/releases/latest)**
 
-**3.0.59** is the latest published release.
+**3.0.60** is the latest published release.
 
 | Platform | Package | Status |
 |---|---|---|
-| Windows 10/11 x64 · Rust/Tauri variant | portable `ChainsmokerNeko-Rust-v3.0.59-win32-x64.zip` | only evolution target and only variant published; automatic update inside the app from 3.0.56 |
+| Windows 10/11 x64 · Rust/Tauri variant | portable `ChainsmokerNeko-Rust-v3.0.60-win32-x64.zip` | only evolution target and only variant published; automatic update inside the app from 3.0.56 |
 
 The Electron packages for Windows and Linux are no longer built or published: 3.0.56
 remains available with its nine artifacts (the eight Electron packages and the Rust zip) and
 Electron installations stay on 3.0.56, since their automatic updater no longer has an
 Electron archive to download in upcoming releases.
 
-The Rust/Tauri variant (`ChainsmokerNeko-Rust-v3.0.59-win32-x64.zip`, Tauri 2 and WebView2,
+The Rust/Tauri variant (`ChainsmokerNeko-Rust-v3.0.60-win32-x64.zip`, Tauri 2 and WebView2,
 `ChainsmokerNeko-Rust.exe` with the `web/` folder next to it) has the automatic update: it
 asks the latest GitHub release (at most one query per hour), downloads the new zip, replaces
 its files and restarts. Updates from 3.0.56 happen inside the app; only 3.0.55, which does

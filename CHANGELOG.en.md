@@ -5,6 +5,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 🇫🇷 [Version française](CHANGELOG.md) · 🇬🇧 English
 
+## [3.0.60] - 2026-12-26
+
+### Fixed
+
+- **MangaFire**: updated the HMAC signing key, the AES-GCM decryption key and the `vrf` token
+  prefix (`ihs`), which caused a `403 key_retired` refusal from the v2 API. The protocol and the
+  e2e test (`Gun Clover`, chapter 60) stay unchanged.
+
 ## [3.0.59] - 2026-12-25
 
 ### Fixed
