@@ -185,7 +185,7 @@
         if (!resolved || !selectedAnime || !activeURL) {
             return;
         }
-        const added = FranimeDownloads.Enqueue([ {
+        const added = await FranimeDownloads.Enqueue([ {
             animeId: selectedAnime.id,
             animeTitle: selectedAnime.title,
             seasonIndex: selectedSeasonIndex,
@@ -204,7 +204,7 @@
         queueNotice = added > 0 ? 'Épisode ajouté à la file.' : 'Cet épisode est déjà dans la file.';
     }
 
-    function EnqueueSeason(): void {
+    async function EnqueueSeason(): Promise<void> {
         if (!selectedAnime) {
             return;
         }
@@ -246,7 +246,7 @@
                 qualityLabel
             });
         });
-        const added = FranimeDownloads.Enqueue(requests);
+        const added = await FranimeDownloads.Enqueue(requests);
         const skippedText = skipped > 0 ? ` (${skipped} sans lecteur supporté)` : '';
         if (added > 0) {
             const plural = added > 1 ? 's' : '';

@@ -153,6 +153,21 @@ export async function ListFfmpegMedia(): Promise<FfmpegMediaFile[]> {
     return files as FfmpegMediaFile[];
 }
 
+export async function LoadFfmpegQueue(): Promise<string | null> {
+    const result = await InvokeIpc<unknown>(FfmpegChannels.App.LoadQueue, 'FFMPEG_ERROR', 'Lecture de la file de téléchargement : ');
+    if (result === null || result === undefined) {
+        return null;
+    }
+    if (typeof result !== 'string') {
+        throw new FranimeError('Réponse de file de téléchargement invalide.', 'FFMPEG_ERROR');
+    }
+    return result;
+}
+
+export async function SaveFfmpegQueue(data: string): Promise<void> {
+    await InvokeIpc<unknown>(FfmpegChannels.App.SaveQueue, 'FFMPEG_ERROR', 'Enregistrement de la file de téléchargement : ', data);
+}
+
 const progressListeners = new Set<(progress: FfmpegProgress) => void>();
 const completionListeners = new Set<(completion: FfmpegCompletion) => void>();
 let installedIpc: IpcRendererLike | null = null;

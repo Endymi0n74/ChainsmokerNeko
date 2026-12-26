@@ -2,12 +2,15 @@ import {
     CancelFfmpegDownload,
     CheckFfmpeg,
     ChooseFfmpegFolder,
+    CreateFranimeProfileQueueStorage,
     ErrorMessage,
     FranimeDownloadQueue,
     HasFfmpegBridge,
     ListFfmpegMedia,
+    LoadFfmpegQueue,
     OpenFfmpegFolder,
     ResolveEpisodeStream,
+    SaveFfmpegQueue,
     SelectStreamVariant,
     StartFfmpegDownload,
     SubscribeFfmpegEvents
@@ -21,32 +24,19 @@ import type {
     FranimeQueueStorage
 } from '../../../engine/franime';
 
-const QueueStorageKey = 'chainsmokerneko.franime.queue.v1';
-
-const queueStorage: FranimeQueueStorage = {
-    Load: () => {
-        try {
-            return typeof localStorage === 'undefined' ? null : localStorage.getItem(QueueStorageKey);
-        } catch {
-            return null;
-        }
-    },
-    Save: data => {
-        try {
-            if (typeof localStorage !== 'undefined') {
-                localStorage.setItem(QueueStorageKey, data);
-            }
-        } catch {
-            // storage unavailable: the queue still works for this session
-        }
-    }
-};
+const queueStorage: FranimeQueueStorage = CreateFranimeProfileQueueStorage({
+    bridgeAvailable: HasFfmpegBridge,
+    loadProfile: LoadFfmpegQueue,
+    saveProfile: SaveFfmpegQueue,
+    legacyStorage: typeof localStorage === 'undefined' ? null : localStorage
+});
 
 /**
  * FRAnime download queue shared across pages and restarts. The queue state is
- * stored in localStorage; unfinished items are queued again when the
- * application starts, finished items keep their final status. ffmpeg keeps
- * reporting progress and cancellation while the user browses elsewhere.
+ * stored in the Rust profile (or localStorage without the Rust bridge);
+ * unfinished items are queued again when the application starts, finished items
+ * keep their final status. ffmpeg keeps reporting progress and cancellation
+ * while the user browses elsewhere.
  */
 class FranimeDownloadStore {
 
@@ -93,7 +83,7 @@ class FranimeDownloadStore {
                 }
             }
         );
-        queue.Restore(false);
+        void queue.Restore(false);
         void this.RefreshStatus();
         void this.RefreshMedia();
     }
@@ -134,8 +124,8 @@ class FranimeDownloadStore {
         }
     }
 
-    public Enqueue(requests: FranimeQueueRequest[]): number {
-        return this.queue ? this.queue.Enqueue(requests) : 0;
+    public async Enqueue(requests: FranimeQueueRequest[]): Promise<number> {
+        return this.queue ? await this.queue.Enqueue(requests) : 0;
     }
 
     public Remove(id: string): boolean {

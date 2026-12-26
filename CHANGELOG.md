@@ -16,6 +16,12 @@ Format basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
 - **BloatGuard** : liste des domaines publicitaires bloqués synchronisée avec le dépôt officiel
   haruneko (nouveaux domaines et correction d'un motif).
+- **FRAnime, file de téléchargement** : la file est maintenant enregistrée dans le profil Rust
+  (`<profil>/franime-queue.json`, canaux `Ffmpeg::LoadQueue` et `Ffmpeg::SaveQueue`) au lieu du
+  `localStorage` du navigateur intégré, pour survivre à un changement de port local. Une file
+  existante encore dans `localStorage` est migrée vers le profil au premier chargement ; les
+  écritures sont sérialisées et atomiques (`franime-queue.json.tmp` puis renommage), et une file
+  absente, corrompue ou trop volumineuse est ignorée proprement.
 
 ## [3.0.60] - 2026-12-26
 

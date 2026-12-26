@@ -49,8 +49,8 @@ export interface FranimeQueueItem {
 }
 
 export interface FranimeQueueStorage {
-    Load(): string | null;
-    Save(data: string): void;
+    Load(): string | null | Promise<string | null>;
+    Save(data: string): void | Promise<void>;
 }
 
 export interface FranimeQueueOptions {
@@ -144,7 +144,8 @@ export class FranimeDownloadQueue {
     private activeSession: FranimeDownloadSession | null = null;
     private activeToken = 0;
     private processing = false;
-    private restored = false;
+    private restorePromise: Promise<void> | null = null;
+    private saveChain: Promise<void> = Promise.resolve();
     private sequence = 0;
     private jobSequence = 0;
 
@@ -153,12 +154,26 @@ export class FranimeDownloadQueue {
         this.maxAttempts = Math.max(1, options.maxAttempts ?? DefaultMaxDownloadAttempts);
     }
 
-    public Restore(autoStart = true): void {
-        if (this.restored) {
-            return;
+    public Restore(autoStart = true): Promise<void> {
+        this.restorePromise ??= this.LoadStoredItems();
+        if (autoStart) {
+            void this.restorePromise.then(() => this.ProcessNext());
         }
-        this.restored = true;
-        const raw = this.options.storage?.Load() ?? null;
+        return this.restorePromise;
+    }
+
+    public Resume(): void {
+        void this.Restore(false).then(() => this.ProcessNext());
+    }
+
+    private async LoadStoredItems(): Promise<void> {
+        let raw: string | null = null;
+        try {
+            const stored = await this.options.storage?.Load();
+            raw = stored ?? null;
+        } catch {
+            raw = null;
+        }
         let restored: FranimeQueueItem[] = [];
         if (raw) {
             try {
@@ -179,13 +194,6 @@ export class FranimeDownloadQueue {
         if (this.items.length > 0) {
             this.Emit(false);
         }
-        if (autoStart) {
-            void this.ProcessNext();
-        }
-    }
-
-    public Resume(): void {
-        void this.ProcessNext();
     }
 
     public Items(): FranimeQueueItem[] {
@@ -195,10 +203,8 @@ export class FranimeDownloadQueue {
         }));
     }
 
-    public Enqueue(requests: FranimeQueueRequest[]): number {
-        if (!this.restored) {
-            this.Restore();
-        }
+    public async Enqueue(requests: FranimeQueueRequest[]): Promise<number> {
+        await this.Restore(false);
         const now = this.options.now ? this.options.now() : Date.now();
         let added = 0;
         for (const request of requests) {
@@ -244,8 +250,8 @@ export class FranimeDownloadQueue {
         }
         if (added > 0) {
             this.Emit(true);
-            void this.ProcessNext();
         }
+        void this.ProcessNext();
         return added;
     }
 
@@ -478,7 +484,8 @@ export class FranimeDownloadQueue {
     }
 
     private Save(): void {
-        if (!this.options.storage) {
+        const storage = this.options.storage;
+        if (!storage) {
             return;
         }
         const items = this.items.map(item => {
@@ -487,10 +494,18 @@ export class FranimeDownloadQueue {
             copy.progress = null;
             return copy;
         });
+        let payload: string;
         try {
-            this.options.storage.Save(JSON.stringify({ version: QueueStorageVersion, items }));
+            payload = JSON.stringify({ version: QueueStorageVersion, items });
         } catch {
-            // storage failures must not stop the queue
+            return;
         }
+        this.saveChain = this.saveChain.then(async () => {
+            try {
+                await storage.Save(payload);
+            } catch {
+                // storage failures must not stop the queue
+            }
+        });
     }
 }

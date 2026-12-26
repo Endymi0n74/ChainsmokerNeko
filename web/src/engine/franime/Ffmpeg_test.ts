@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CancelFfmpegDownload, CheckFfmpeg, ChooseFfmpegFolder, HasFfmpegBridge, ListFfmpegMedia, OpenFfmpegFolder, StartFfmpegDownload, SubscribeFfmpegEvents } from './Ffmpeg';
+import { CancelFfmpegDownload, CheckFfmpeg, ChooseFfmpegFolder, HasFfmpegBridge, ListFfmpegMedia, LoadFfmpegQueue, OpenFfmpegFolder, SaveFfmpegQueue, StartFfmpegDownload, SubscribeFfmpegEvents } from './Ffmpeg';
 import { Ffmpeg as FfmpegChannels } from '../../../../app/src/ipc/Channels';
 
 type Listener = (event: unknown, ...args: unknown[]) => void;
@@ -139,6 +139,45 @@ describe('ffmpeg IPC bridge', () => {
             on: () => undefined
         });
         await expect(ListFfmpegMedia()).rejects.toMatchObject({ code: 'FFMPEG_ERROR', message: 'Liste des vidéos : lecture impossible' });
+    });
+
+    it('loads and saves the download queue through the IPC channel', async () => {
+        const invocations: { channel: string; args: unknown[] }[] = [];
+        const payload = '{"version":1,"items":[]}';
+        SetIpc({
+            invoke: async (channel: string, ...args: unknown[]) => {
+                invocations.push({ channel, args });
+                if (channel === FfmpegChannels.App.LoadQueue) {
+                    return payload;
+                }
+                return null;
+            },
+            on: () => undefined
+        });
+        await expect(LoadFfmpegQueue()).resolves.toBe(payload);
+        await SaveFfmpegQueue(payload);
+        expect(invocations).toEqual([
+            { channel: FfmpegChannels.App.LoadQueue, args: [] },
+            { channel: FfmpegChannels.App.SaveQueue, args: [ payload ] }
+        ]);
+        SetIpc({
+            invoke: async () => null,
+            on: () => undefined
+        });
+        await expect(LoadFfmpegQueue()).resolves.toBeNull();
+        SetIpc({
+            invoke: async () => 42,
+            on: () => undefined
+        });
+        await expect(LoadFfmpegQueue()).rejects.toMatchObject({ code: 'FFMPEG_ERROR', message: 'Réponse de file de téléchargement invalide.' });
+        SetIpc({
+            invoke: async () => {
+                throw new Error('disque plein');
+            },
+            on: () => undefined
+        });
+        await expect(LoadFfmpegQueue()).rejects.toMatchObject({ code: 'FFMPEG_ERROR', message: 'Lecture de la file de téléchargement : disque plein' });
+        await expect(SaveFfmpegQueue(payload)).rejects.toMatchObject({ code: 'FFMPEG_ERROR', message: 'Enregistrement de la file de téléchargement : disque plein' });
     });
 
     it('dispatches progress and completion events until unsubscribed', () => {

@@ -306,6 +306,14 @@ pub async fn ipc_invoke(
                 .map_err(|error| format!("Choix du dossier interrompu: {error}"))?
         }
         channels::FFMPEG_LIST_MEDIA => Ok(ffmpeg::list_media_files()),
+        channels::FFMPEG_LOAD_QUEUE => Ok(ffmpeg::load_queue()
+            .map(Value::String)
+            .unwrap_or(Value::Null)),
+        channels::FFMPEG_SAVE_QUEUE => {
+            let data = arg_str(&args, 0).unwrap_or("");
+            ffmpeg::save_queue(data)?;
+            Ok(Value::Null)
+        }
         _ => {
             log(&format!("[ipc] canal non reconnu: {channel}"));
             Ok(Value::Null)

@@ -17,6 +17,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **BloatGuard**: blocked ad domain list synchronized with the official haruneko repository (new
   domains and one pattern fix).
+- **FRAnime download queue**: the queue is now saved in the Rust profile
+  (`<profile>/franime-queue.json`, channels `Ffmpeg::LoadQueue` and `Ffmpeg::SaveQueue`) instead of
+  the bundled browser `localStorage`, so it survives a local port change. An existing queue still
+  in `localStorage` is migrated into the profile on first load; writes are serialized and atomic
+  (`franime-queue.json.tmp` then rename), and a missing, corrupted or oversized queue is ignored
+  cleanly.
 
 ## [3.0.60] - 2026-12-26
 

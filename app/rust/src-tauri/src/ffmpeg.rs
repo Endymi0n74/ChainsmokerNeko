@@ -726,6 +726,55 @@ fn remember_media_file(profile: &Path, path: &Path) {
     write_media_library(profile, &entries);
 }
 
+const QUEUE_FILE_NAME: &str = "franime-queue.json";
+const QUEUE_MAX_BYTES: usize = 1024 * 1024;
+
+fn queue_file_path(profile: &Path) -> PathBuf {
+    profile.join(QUEUE_FILE_NAME)
+}
+
+/// Reads the FRAnime download queue saved in the profile. Missing, empty, oversized or
+/// corrupted files are reported as no saved queue so the application starts clean.
+pub fn read_queue(profile: &Path) -> Option<String> {
+    let text = fs::read_to_string(queue_file_path(profile)).ok()?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() || trimmed.len() > QUEUE_MAX_BYTES {
+        return None;
+    }
+    serde_json::from_str::<Value>(trimmed).ok()?;
+    Some(text)
+}
+
+/// Replaces the FRAnime download queue saved in the profile with a JSON object payload.
+pub fn write_queue(profile: &Path, data: &str) -> Result<(), String> {
+    if data.len() > QUEUE_MAX_BYTES {
+        return Err("File de telechargement trop volumineuse.".to_string());
+    }
+    let value: Value = serde_json::from_str(data)
+        .map_err(|_| "File de telechargement invalide.".to_string())?;
+    if !value.is_object() {
+        return Err("File de telechargement invalide.".to_string());
+    }
+    fs::create_dir_all(profile)
+        .map_err(|error| format!("Impossible d'enregistrer la file de telechargement: {error}"))?;
+    let target = queue_file_path(profile);
+    let temporary = profile.join(format!("{QUEUE_FILE_NAME}.tmp"));
+    if fs::write(&temporary, data.as_bytes()).is_ok() && fs::rename(&temporary, &target).is_ok() {
+        return Ok(());
+    }
+    let _ = fs::remove_file(&temporary);
+    fs::write(&target, data.as_bytes())
+        .map_err(|error| format!("Impossible d'enregistrer la file de telechargement: {error}"))
+}
+
+pub fn load_queue() -> Option<String> {
+    read_queue(&paths::profile_dir())
+}
+
+pub fn save_queue(data: &str) -> Result<(), String> {
+    write_queue(&paths::profile_dir(), data)
+}
+
 fn is_mp4_path(path: &Path) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
@@ -1186,6 +1235,30 @@ mod tests {
         assert!(chosen.is_dir());
         assert_eq!(read_saved_download_directory(&profile), Some(chosen.clone()));
         assert!(save_download_directory(&profile, Path::new("relative/path")).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn saves_and_reads_download_queue_in_profile() {
+        let dir = paths::workspace_root()
+            .join(".tmp")
+            .join(format!("ffmpeg-queue-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let profile = dir.join("profile");
+        assert_eq!(read_queue(&profile), None);
+        let first = r#"{"version":1,"items":[{"id":"q-1","status":"queued"}]}"#;
+        write_queue(&profile, first).unwrap();
+        assert_eq!(read_queue(&profile), Some(first.to_string()));
+        assert!(queue_file_path(&profile).is_file());
+        let second = r#"{"version":1,"items":[]}"#;
+        write_queue(&profile, second).unwrap();
+        assert_eq!(read_queue(&profile), Some(second.to_string()));
+        assert!(!profile.join(format!("{QUEUE_FILE_NAME}.tmp")).exists());
+        assert!(write_queue(&profile, "not json").is_err());
+        assert!(write_queue(&profile, "[1,2]").is_err());
+        assert_eq!(read_queue(&profile), Some(second.to_string()));
+        fs::write(queue_file_path(&profile), b"{broken").unwrap();
+        assert_eq!(read_queue(&profile), None);
         let _ = fs::remove_dir_all(&dir);
     }
 

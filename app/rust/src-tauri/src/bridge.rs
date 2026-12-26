@@ -88,6 +88,8 @@ pub mod channel {
     pub const FFMPEG_OPEN_FOLDER: &str = "Ffmpeg::OpenFolder";
     pub const FFMPEG_CHOOSE_FOLDER: &str = "Ffmpeg::ChooseFolder";
     pub const FFMPEG_LIST_MEDIA: &str = "Ffmpeg::ListMedia";
+    pub const FFMPEG_LOAD_QUEUE: &str = "Ffmpeg::LoadQueue";
+    pub const FFMPEG_SAVE_QUEUE: &str = "Ffmpeg::SaveQueue";
     pub const FFMPEG_PROGRESS: &str = "Ffmpeg::Progress";
     pub const FFMPEG_COMPLETED: &str = "Ffmpeg::Completed";
 }
@@ -174,6 +176,8 @@ mod tests {
             ("Ffmpeg::OpenFolder", channel::FFMPEG_OPEN_FOLDER),
             ("Ffmpeg::ChooseFolder", channel::FFMPEG_CHOOSE_FOLDER),
             ("Ffmpeg::ListMedia", channel::FFMPEG_LIST_MEDIA),
+            ("Ffmpeg::LoadQueue", channel::FFMPEG_LOAD_QUEUE),
+            ("Ffmpeg::SaveQueue", channel::FFMPEG_SAVE_QUEUE),
             ("Ffmpeg::Progress", channel::FFMPEG_PROGRESS),
             ("Ffmpeg::Completed", channel::FFMPEG_COMPLETED),
         ];

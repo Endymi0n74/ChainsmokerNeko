@@ -201,5 +201,9 @@ export namespace Ffmpeg {
         ChooseFolder = 'Ffmpeg::ChooseFolder',
         /** Channel for IPC callback with signature: `() => Promise<{ files: { path: string, name: string, size: number, folder: string }[] }>` */
         ListMedia = 'Ffmpeg::ListMedia',
+        /** Channel for IPC callback with signature: `() => Promise<string | null>` */
+        LoadQueue = 'Ffmpeg::LoadQueue',
+        /** Channel for IPC callback with signature: `(data: string) => Promise<void>` */
+        SaveQueue = 'Ffmpeg::SaveQueue',
     }
 }

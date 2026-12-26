@@ -28,6 +28,10 @@ async function Flush(): Promise<void> {
     await new Promise(resolve => setTimeout(resolve, 0));
 }
 
+async function NextTurn(): Promise<void> {
+    await new Promise(resolve => setTimeout(resolve, 0));
+}
+
 function Request(overrides: Partial<FranimeQueueRequest> = {}): FranimeQueueRequest {
     return {
         animeId: 42,
@@ -44,7 +48,7 @@ function Request(overrides: Partial<FranimeQueueRequest> = {}): FranimeQueueRequ
     };
 }
 
-function CreateQueue(overrides: Partial<FranimeQueueOptions> = {}, storage: MemoryStorage = new MemoryStorage()) {
+function CreateQueue<T extends FranimeQueueStorage = MemoryStorage>(overrides: Partial<FranimeQueueOptions> = {}, storage: T = new MemoryStorage() as unknown as T) {
     const starts: RecordedStart[] = [];
     const cancels: string[] = [];
     const snapshots: FranimeQueueItem[][] = [];
@@ -88,7 +92,7 @@ describe('FRAnime download queue', () => {
 
     it('processes queued items one after another and keeps each result', async () => {
         const { queue, starts, storage } = CreateQueue();
-        const added = queue.Enqueue([
+        const added = await queue.Enqueue([
             Request({ url: 'https://cdn.example/first.m3u8', sizeBytes: 100 }),
             Request({ episodeIndex: 1, fileName: 'S01E02 - VF - filemoon.mp4', url: 'https://cdn.example/second.m3u8' })
         ]);
@@ -136,7 +140,7 @@ describe('FRAnime download queue', () => {
                 return Promise.reject(new Error('flux introuvable'));
             }
         });
-        queue.Enqueue([
+        await queue.Enqueue([
             Request({ episodeIndex: 0 }),
             Request({ episodeIndex: 1, fileName: 'S01E02 - VF - filemoon.mp4' })
         ]);
@@ -165,7 +169,7 @@ describe('FRAnime download queue', () => {
 
     it('retries an active item with a freshly resolved URL', async () => {
         const { queue, starts, resolutions } = CreateQueue();
-        queue.Enqueue([ Request({ url: 'https://cdn.example/initial.m3u8' }) ]);
+        await queue.Enqueue([ Request({ url: 'https://cdn.example/initial.m3u8' }) ]);
         await Flush();
         expect(starts).toHaveLength(1);
         queue.HandleCompleted({ id: 'job-1', ok: false, cancelled: false, error: 'HTTP 403', retryable: true });
@@ -182,7 +186,7 @@ describe('FRAnime download queue', () => {
     it('restores queued and interrupted items at restart and resumes them', async () => {
         const storage = new MemoryStorage();
         const first = CreateQueue({}, storage);
-        first.queue.Enqueue([
+        await first.queue.Enqueue([
             Request({ url: 'https://cdn.example/one.m3u8', episodeIndex: 0 }),
             Request({ episodeIndex: 1, fileName: 'S01E02 - VF - filemoon.mp4' })
         ]);
@@ -191,7 +195,7 @@ describe('FRAnime download queue', () => {
         expect(storage.data).not.toBeNull();
         expect(storage.data).not.toContain('http');
         const second = CreateQueue({}, storage);
-        second.queue.Restore();
+        await second.queue.Restore();
         expect(second.queue.Items().map(item => item.status)).toEqual([ 'resolving', 'queued' ]);
         expect(second.queue.Items()[0].progress).toBeNull();
         await Flush();
@@ -206,7 +210,7 @@ describe('FRAnime download queue', () => {
         await Flush();
         expect(second.queue.Items().map(item => item.status)).toEqual([ 'done', 'done' ]);
         const third = CreateQueue({}, storage);
-        third.queue.Restore();
+        await third.queue.Restore();
         expect(third.queue.Items().map(item => item.status)).toEqual([ 'done', 'done' ]);
         expect(third.queue.Items()[0].outputPath).toBe('D:/out/1.mp4');
         expect(third.starts).toHaveLength(0);
@@ -237,7 +241,7 @@ describe('FRAnime download queue', () => {
             } ]
         });
         const { queue, starts } = CreateQueue({}, storage);
-        queue.Restore(false);
+        await queue.Restore(false);
         expect(queue.Items()[0].status).toBe('queued');
         await Flush();
         expect(starts).toHaveLength(0);
@@ -277,7 +281,7 @@ describe('FRAnime download queue', () => {
             ]
         });
         const { queue, starts } = CreateQueue({}, storage);
-        queue.Restore();
+        await queue.Restore();
         expect(queue.Items()).toHaveLength(1);
         expect(queue.Items()[0]).toMatchObject({
             id: 'q-old',
@@ -295,7 +299,7 @@ describe('FRAnime download queue', () => {
 
     it('cancels the active download and starts the next queued item', async () => {
         const { queue, starts, cancels } = CreateQueue();
-        queue.Enqueue([
+        await queue.Enqueue([
             Request({ url: 'https://cdn.example/one.m3u8' }),
             Request({ episodeIndex: 1, fileName: 'S01E02 - VF - filemoon.mp4', url: 'https://cdn.example/two.m3u8' })
         ]);
@@ -323,7 +327,7 @@ describe('FRAnime download queue', () => {
                 return Promise.resolve({ url: 'https://cdn.example/second.m3u8' });
             }
         });
-        queue.Enqueue([
+        await queue.Enqueue([
             Request({ episodeIndex: 0 }),
             Request({ episodeIndex: 1, fileName: 'S01E02 - VF - filemoon.mp4' })
         ]);
@@ -347,7 +351,7 @@ describe('FRAnime download queue', () => {
                 return { url: `https://cdn.example/fresh-${seen.length}.m3u8`, sizeBytes: 4000 };
             }
         });
-        queue.Enqueue([ Request({ qualityHeight: 720, qualityLabel: '720p' }) ]);
+        await queue.Enqueue([ Request({ qualityHeight: 720, qualityLabel: '720p' }) ]);
         await Flush();
         expect(seen).toEqual([ 720 ]);
         expect(starts[0].url).toBe('https://cdn.example/fresh-1.m3u8');
@@ -356,18 +360,18 @@ describe('FRAnime download queue', () => {
         expect(seen).toEqual([ 720, 720 ]);
         expect(queue.Items()[0]).toMatchObject({ qualityHeight: 720, qualityLabel: '720p', attempt: 2 });
         const second = CreateQueue({}, storage);
-        second.queue.Restore(false);
+        await second.queue.Restore(false);
         expect(second.queue.Items()[0]).toMatchObject({ qualityHeight: 720, qualityLabel: '720p' });
-        expect(queue.Enqueue([ Request({ qualityHeight: 1080, qualityLabel: '1080p' }) ])).toBe(1);
-        expect(queue.Enqueue([ Request({ qualityHeight: 720, qualityLabel: '720p' }) ])).toBe(0);
+        expect(await queue.Enqueue([ Request({ qualityHeight: 1080, qualityLabel: '1080p' }) ])).toBe(1);
+        expect(await queue.Enqueue([ Request({ qualityHeight: 720, qualityLabel: '720p' }) ])).toBe(0);
     });
 
     it('deduplicates pending requests, removes, retries and clears finished items', async () => {
         const { queue, starts } = CreateQueue();
-        expect(queue.Enqueue([ Request({ url: 'https://cdn.example/one.m3u8' }) ])).toBe(1);
-        expect(queue.Enqueue([ Request({ url: 'https://cdn.example/one.m3u8' }) ])).toBe(0);
+        expect(await queue.Enqueue([ Request({ url: 'https://cdn.example/one.m3u8' }) ])).toBe(1);
+        expect(await queue.Enqueue([ Request({ url: 'https://cdn.example/one.m3u8' }) ])).toBe(0);
         await Flush();
-        queue.Enqueue([ Request({ episodeIndex: 1, fileName: 'S01E02 - VF - filemoon.mp4' }) ]);
+        await queue.Enqueue([ Request({ episodeIndex: 1, fileName: 'S01E02 - VF - filemoon.mp4' }) ]);
         const queued = queue.Items()[1];
         const active = queue.Items()[0];
         expect(queue.Remove(queued.id)).toBe(true);
@@ -382,9 +386,66 @@ describe('FRAnime download queue', () => {
         queue.HandleCompleted({ id: starts[1].id, ok: true, cancelled: false, outputPath: 'D:/out/retry.mp4' });
         await Flush();
         expect(queue.Items()[0].status).toBe('done');
-        expect(queue.Enqueue([ Request({ url: 'https://cdn.example/again.m3u8' }) ])).toBe(1);
+        expect(await queue.Enqueue([ Request({ url: 'https://cdn.example/again.m3u8' }) ])).toBe(1);
         expect(queue.ClearFinished()).toBe(1);
         expect(queue.Items()).toHaveLength(1);
         expect(queue.Items()[0].status).toBe('downloading');
+    });
+
+    it('loads and saves through an asynchronous storage', async () => {
+        const writes: string[] = [];
+        const stored = JSON.stringify({
+            version: 1,
+            items: [ {
+                id: 'q-saved',
+                animeId: 1,
+                animeTitle: 'Titre',
+                seasonIndex: 0,
+                episodeIndex: 0,
+                lang: 'vf',
+                playerIndex: 0,
+                playerName: 'uqload',
+                folder: 'FRAnime/Titre/Saison 1',
+                fileName: 'S01E01 - VF - uqload.mp4',
+                status: 'queued',
+                progress: null,
+                attempt: 0,
+                maxAttempts: 2,
+                outputPath: '',
+                error: '',
+                createdAt: 1
+            } ]
+        });
+        let releaseLoad: () => void = () => undefined;
+        const loadGate = new Promise<void>(resolve => {
+            releaseLoad = resolve;
+        });
+        const asyncStorage: FranimeQueueStorage = {
+            Load: async () => {
+                await loadGate;
+                return stored;
+            },
+            Save: async data => {
+                writes.push(data);
+            }
+        };
+        const { queue } = CreateQueue({}, asyncStorage);
+        let enqueueSettled = false;
+        const enqueuePromise = queue.Enqueue([ Request({ episodeIndex: 1, fileName: 'S01E02 - VF - filemoon.mp4' }) ]);
+        void enqueuePromise.then(() => {
+            enqueueSettled = true;
+        });
+        await NextTurn();
+        expect(enqueueSettled).toBe(false);
+        expect(queue.Items()).toHaveLength(0);
+        releaseLoad();
+        const added = await enqueuePromise;
+        expect(added).toBe(1);
+        expect(queue.Items().map(item => item.id)).toEqual([ 'q-saved', `q-${(1700000000000).toString(36)}-1` ]);
+        await NextTurn();
+        expect(writes.length).toBeGreaterThan(0);
+        const saved = JSON.parse(writes.at(-1) ?? '{}') as { items?: unknown[] };
+        expect(saved.items).toHaveLength(2);
+        expect(writes.at(-1)).not.toContain('http');
     });
 });
