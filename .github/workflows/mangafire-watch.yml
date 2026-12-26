@@ -1,9 +1,7 @@
 name: MangaFire API Watch
 
 on:
-  schedule:
-    # Daily check of the MangaFire API v2 keys stored in MangaFire.ts
-    - cron: '43 6 * * *'
+  # Manual only: GitHub-hosted runners are blocked by Cloudflare; the daily check runs on the PC task.
   workflow_dispatch:
 
 permissions:
