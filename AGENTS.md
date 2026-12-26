@@ -25,7 +25,7 @@ Ce fichier ne contient que des règles invariantes. L'état du projet (version, 
 - Ne pousse jamais sur `master` : c'est l'upstream, qui doit rester vierge. La ligne produit est la branche `chainsmoker`. Une release se déclenche en poussant un tag `3.*` sur `chainsmoker`.
 
 ## 4. Versioning et release
-- Pour tout correctif fonctionnel : incrémente la version avec `scripts/bump-version.mjs` (les quatre `package.json` et les manifests Rust/Tauri) et ajoute une entrée au `CHANGELOG.md` et au `CHANGELOG.en.md`.
+- Pour tout correctif fonctionnel : incrémente la version avec `scripts/bump-version.mjs` (les quatre `package.json`, les manifests Rust/Tauri, `README.md` et `README.en.md`) et ajoute une entrée au `CHANGELOG.md` et au `CHANGELOG.en.md`. La CI publie le corps de la release à partir des sections FR/EN des CHANGELOG (`scripts/release-notes.mjs`), au lieu du corps par défaut.
 - Ne touche pas au lockfile racine : il garde la version upstream.
 - Nom de release : « ChainsmokerNeko <version> », sans `v`, en français et en anglais.
 - Artefacts d'une release : 1 fichier, le zip portable Rust/Tauri Windows x64

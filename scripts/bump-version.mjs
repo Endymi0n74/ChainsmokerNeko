@@ -4,17 +4,17 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * Bump the release version atomically across every versioned manifest (the four
- * package.json files and the Rust/Tauri package manifests) and both changelogs, so
- * the manifests and the bundled release notes can never drift apart (the CI
- * guardrail becomes a safety net instead of the only defense).
+ * package.json files and the Rust/Tauri package manifests), both changelogs and both
+ * READMEs, so the manifests, the bundled release notes and the download links can never
+ * drift apart (the CI guardrail becomes a safety net instead of the only defense).
  *
  * Usage:
  *   node scripts/bump-version.mjs 2.0.5
  *   node scripts/bump-version.mjs 2.0.5 --dry-run
  *
  * Every validation (semver format, manifest alignment, changelog entry
- * uniqueness) happens BEFORE any file is written — nothing is touched if any
- * check fails. The package.json files are edited in place (raw text replace),
+ * uniqueness, README version presence) happens BEFORE any file is written — nothing is
+ * touched if any check fails. The package.json files are edited in place (raw text replace),
  * so their formatting and line endings are preserved.
  */
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -161,6 +161,29 @@ const changelogs = [
     return { relativePath, file, updated: lines.join(eol) };
 });
 
+// --- Validate the READMEs before touching anything -------------------------
+
+const readmes = [ 'README.md', 'README.en.md' ].map(relativePath => {
+    const file = path.join(root, relativePath);
+    let raw;
+    try {
+        raw = fs.readFileSync(file, 'utf8');
+    } catch {
+        console.error(`${relativePath} not found.`);
+        process.exit(1);
+    }
+    if(!raw.includes(current)) {
+        console.error(`Unexpected layout in ${relativePath}: version ${current} not found.`);
+        process.exit(1);
+    }
+    const updated = raw.replaceAll(current, version);
+    if(updated === raw) {
+        console.error(`Unexpected layout in ${relativePath}: version ${current} not replaced.`);
+        process.exit(1);
+    }
+    return { relativePath, file, raw, updated };
+});
+
 // --- Apply (or report) ------------------------------------------------------
 
 if(dryRun) {
@@ -172,6 +195,9 @@ if(dryRun) {
     }
     for(const changelog of changelogs) {
         console.log(`[dry-run] ${changelog.relativePath}: entry [${version}] - ${date} would be added.`);
+    }
+    for(const readme of readmes) {
+        console.log(`[dry-run] ${readme.relativePath}: ${current} -> ${version}`);
     }
     console.log(`[dry-run] No file was modified.`);
     process.exit(0);
@@ -190,5 +216,9 @@ for(const target of rustTargets) {
 for(const changelog of changelogs) {
     fs.writeFileSync(changelog.file, changelog.updated);
     console.log(`${changelog.relativePath}: entry [${version}] - ${date} added.`);
+}
+for(const readme of readmes) {
+    fs.writeFileSync(readme.file, readme.updated);
+    console.log(`${readme.relativePath}: ${current} -> ${version}`);
 }
 console.log(`Version bumped to ${version} — fill the changelog entries, review, then commit.`);

@@ -29,6 +29,22 @@ class Sandbox {
         this.WriteManifest('app/electron/package.json', '2.0.4');
         this.WriteManifest('app/electron/build/package.json', '2.0.4');
         this.WriteRustManifests('2.0.4');
+        this.WriteReadme('README.md', [
+            '# ChainsmokerNeko',
+            '',
+            'La dernière release est la **2.0.4**.',
+            '',
+            '- `ChainsmokerNeko-Rust-v2.0.4-win32-x64.zip`',
+            '',
+        ]);
+        this.WriteReadme('README.en.md', [
+            '# ChainsmokerNeko',
+            '',
+            'The latest release is **2.0.4**.',
+            '',
+            '- `ChainsmokerNeko-Rust-v2.0.4-win32-x64.zip`',
+            '',
+        ]);
         this.WriteChangelog([
             '# Changelog',
             '',
@@ -91,6 +107,14 @@ class Sandbox {
         fs.rmSync(path.join(this.dir, 'CHANGELOG.en.md'));
     }
 
+    public WriteReadme(name: string, lines: string[]): void {
+        fs.writeFileSync(path.join(this.dir, name), lines.join(eol));
+    }
+
+    public ReadReadme(name: string): string {
+        return fs.readFileSync(path.join(this.dir, name), 'utf8');
+    }
+
     public ReadVersion(relativePath: string): string {
         return JSON.parse(fs.readFileSync(path.join(this.dir, relativePath), 'utf8')).version;
     }
@@ -149,6 +173,14 @@ describe('bump-version.mjs', () => {
         expect(englishChangelog).toContain('_To be completed._');
         expect(englishChangelog.indexOf('## [2.0.5]')).toBeLessThan(englishChangelog.indexOf('## [2.0.4]'));
         expect(englishChangelog.includes('\r\n')).toBe(true);
+        const readme = sandbox.ReadReadme('README.md');
+        expect(readme).toContain('La dernière release est la **2.0.5**.');
+        expect(readme).toContain('ChainsmokerNeko-Rust-v2.0.5-win32-x64.zip');
+        expect(readme).not.toContain('2.0.4');
+        const englishReadme = sandbox.ReadReadme('README.en.md');
+        expect(englishReadme).toContain('The latest release is **2.0.5**.');
+        expect(englishReadme).toContain('ChainsmokerNeko-Rust-v2.0.5-win32-x64.zip');
+        expect(englishReadme).not.toContain('2.0.4');
     });
 
     it('Should refuse to bump when the manifests are misaligned', () => {
@@ -234,6 +266,36 @@ describe('bump-version.mjs', () => {
         expect(sandbox.ReadVersion('package.json')).toBe('2.0.4');
         expect(sandbox.ReadChangelog()).not.toContain('## [2.0.5]');
         expect(sandbox.ReadEnglishChangelog()).not.toContain('## [2.0.5]');
+        expect(result.stdout).toContain('[dry-run] README.md: 2.0.4 -> 2.0.5');
+        expect(result.stdout).toContain('[dry-run] README.en.md: 2.0.4 -> 2.0.5');
+        expect(sandbox.ReadReadme('README.md')).toContain('2.0.4');
+        expect(sandbox.ReadReadme('README.en.md')).toContain('2.0.4');
+    });
+
+    it('Should refuse to bump when a README does not carry the current version', () => {
+        sandbox.WriteReadme('README.md', [
+            '# ChainsmokerNeko',
+            '',
+            'La dernière release est la **2.0.3**.',
+            '',
+        ]);
+        const result = sandbox.Run([ '2.0.5' ]);
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain('Unexpected layout in README.md');
+        expect(sandbox.ReadVersion('package.json')).toBe('2.0.4');
+        expect(sandbox.ReadChangelog()).not.toContain('## [2.0.5]');
+        expect(sandbox.ReadReadme('README.md')).toContain('2.0.3');
+        expect(sandbox.ReadReadme('README.en.md')).toContain('2.0.4');
+    });
+
+    it('Should refuse to bump when the English README is missing', () => {
+        fs.rmSync(path.join(sandbox.dir, 'README.en.md'));
+        const result = sandbox.Run([ '2.0.5' ]);
+        expect(result.status).not.toBe(0);
+        expect(result.stderr).toContain('README.en.md not found');
+        expect(sandbox.ReadVersion('package.json')).toBe('2.0.4');
+        expect(sandbox.ReadReadme('README.md')).toContain('2.0.4');
+        expect(sandbox.ReadChangelog()).not.toContain('## [2.0.5]');
     });
 
     it('Should refuse when no version is provided', () => {
