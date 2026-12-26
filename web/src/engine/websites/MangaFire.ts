@@ -1,6 +1,6 @@
 import { Tags } from '../Tags';
 import icon from './MangaFire.webp';
-import { Fetch, FetchRaw } from '../platform/FetchProvider';
+import { Fetch, FetchRaw, FetchWindowPreloadScript } from '../platform/FetchProvider';
 import { IsCloudFlareChallengePage } from '../platform/FetchProviderCommon';
 import { GetBytesFromHex, GetBytesFromUTF8, GetURLBase64FromBytes, GetUTF8FromBytes } from '../BufferEncoder';
 import { DecryptAES } from '../Crypto';
@@ -39,6 +39,13 @@ type APIManga = {
     title: string;
 };
 
+type APIVolume = {
+    id: string;
+    number: number;
+    name: string;
+    language: string;
+};
+
 type APIPaged<T> = {
     data?: T[];
     meta?: {
@@ -47,6 +54,13 @@ type APIPaged<T> = {
     };
 };
 
+type APIKeys = {
+    prefix: string;
+    signKey: string;
+    decryptionKey: string;
+};
+
+// Fallback keys, used only when the live keys cannot be read from the website (and by the local check scripts).
 const API_SIGN_KEY = GetBytesFromHex('58c9e96a4b1b60382292b7f6ab9e199ef52a695b61f1fe7c7ddee57213d40762');
 const API_DATA_KEY = GetBytesFromHex('9ac5e4c74d77f3726675720d97ed23e5548246e4ce8d1572b5e12846cb27388e');
 const VRF_PREFIX = 'ihs';
@@ -102,6 +116,8 @@ export default class extends DecoratableMangaScraper {
 
     private readonly movedHids = new Map<string, string>();
 
+    private apiKeys?: APIKeys;
+
     public constructor() {
         super(
             'mangafire',
@@ -155,20 +171,27 @@ export default class extends DecoratableMangaScraper {
     }
 
     public override async FetchChapters(manga: Manga): Promise<Chapter[]> {
-        const items = await this.WithCurrentHid(manga.Identifier, manga.Title, async hid => {
-            const endpoint = (page: number) => `./titles/${hid}/chapters?language=all&order=desc&page=${page}&limit=200&with_total=1`;
-            const first = await this.FetchAPI<APIPaged<APIChapter>>(endpoint(1));
-            const items = [...first.data ?? []];
+        const { chapters: chapterItems, volumes: volumeItems } = await this.WithCurrentHid(manga.Identifier, manga.Title, async hid => {
+            const chapterEndpoint = (page: number) => `./titles/${hid}/chapters?language=all&order=desc&page=${page}&limit=200&with_total=1`;
+            const first = await this.FetchAPI<APIPaged<APIChapter>>(chapterEndpoint(1));
+            const chapters = [...first.data ?? []];
             const lastPage = Math.max(1, Number(first.meta?.last_page) || 1);
             for (let page = 2; page <= lastPage; page += 4) {
                 const batch = await Promise.all(Array.from({ length: Math.min(4, lastPage - page + 1) }, (_, index) => {
-                    return this.FetchAPI<APIPaged<APIChapter>>(endpoint(page + index));
+                    return this.FetchAPI<APIPaged<APIChapter>>(chapterEndpoint(page + index));
                 }));
-                items.push(...batch.flatMap(result => result.data ?? []));
+                chapters.push(...batch.flatMap(result => result.data ?? []));
             }
-            return items;
+            const volumes: APIVolume[] = [];
+            for (let page = 1; ; page++) {
+                const result = await this.FetchAPI<APIPaged<APIVolume>>(`./titles/${hid}/volumes?language=all&page=${page}&limit=200`);
+                const current = result.data ?? [];
+                volumes.push(...current);
+                if (current.length === 0 || result.meta?.has_more === false) break;
+            }
+            return { chapters, volumes };
         });
-        return items.map(({ id, number, name, language, type, created_at: createdAt }) => {
+        const chapterList = chapterItems.map(({ id, number, name, language, type, created_at: createdAt }) => {
             const tag = chapterLanguageMap.get(language);
             return new Chapter(
                 this, manga, `chapters/${id}`,
@@ -177,6 +200,15 @@ export default class extends DecoratableMangaScraper {
                 createdAt ? new Date(createdAt * 1000) : undefined
             );
         });
+        const volumeList = volumeItems.map(({ id, number, name, language }) => {
+            const tag = chapterLanguageMap.get(language);
+            return new Chapter(
+                this, manga, `volumes/${id}`,
+                [`Vol. ${number}`, name, `(${language})`].joinTitleSegments(),
+                ...tag ? [tag] : []
+            );
+        });
+        return [...chapterList, ...volumeList];
     }
 
     public override async FetchPages(chapter: Chapter): Promise<Page[]> {
@@ -227,13 +259,82 @@ export default class extends DecoratableMangaScraper {
         return undefined;
     }
 
+    private async FetchAPIKeys(): Promise<void> {
+        if (this.apiKeys) return;
+        try {
+            const eventName = crypto.randomUUID();
+            const keys = await FetchWindowPreloadScript<APIKeys>(new Request(this.URI), `
+                (() => {
+                    const keys = { prefix: '', signKey: '', decryptionKey: '' };
+                    let publishing = false;
+                    const publish = () => {
+                        if (publishing || !keys.prefix || !keys.signKey || !keys.decryptionKey) return;
+                        publishing = true;
+                        setInterval(() => window.dispatchEvent(new CustomEvent('${eventName}', { detail: keys })), 250);
+                    };
+                    const inspectURL = value => {
+                        const url = new URL(value instanceof Request ? value.url : value, location.href);
+                        if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) return;
+                        const token = url.searchParams.get('vrf');
+                        if (token) keys.prefix = token.split('.')[0];
+                        publish();
+                    };
+
+                    XMLHttpRequest.prototype.open = new Proxy(XMLHttpRequest.prototype.open, {
+                        apply(target, thisArg, args) {
+                            inspectURL(args[1]);
+                            return Reflect.apply(target, thisArg, args);
+                        }
+                    });
+                    const subtlePrototype = Object.getPrototypeOf(crypto.subtle);
+                    const descriptor = Object.getOwnPropertyDescriptor(subtlePrototype, 'importKey');
+                    if (descriptor && typeof descriptor.value === 'function' && descriptor.configurable) {
+                        Object.defineProperty(subtlePrototype, 'importKey', {
+                            ...descriptor,
+                            value: new Proxy(descriptor.value, {
+                                apply(target, thisArg, args) {
+                                    const [format, keyData, algorithm] = args;
+                                    const name = typeof algorithm === 'string' ? algorithm : algorithm?.name;
+                                    if (format === 'raw' && (name === 'HMAC' || name === 'AES-GCM')) {
+                                        const bytes = keyData instanceof ArrayBuffer ? new Uint8Array(keyData) : ArrayBuffer.isView(keyData) ? new Uint8Array(keyData.buffer, keyData.byteOffset, keyData.byteLength) : null;
+                                        if (bytes) keys[name === 'HMAC' ? 'signKey' : 'decryptionKey'] = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+                                        publish();
+                                    }
+                                    return Reflect.apply(target, thisArg, args);
+                                }
+                            })
+                        });
+                    }
+                })();
+            `, `
+                new Promise(resolve => {
+                    window.addEventListener('${eventName}', event => resolve(event.detail), { once: true });
+                });
+            `);
+            if(!keys?.prefix || !keys?.signKey || !keys?.decryptionKey) {
+                throw new Error('API keys were not captured from the website');
+            }
+            this.apiKeys = keys;
+        } catch (error) {
+            console.warn('[MangaFire] Could not read the API keys from the website, using the fallback keys:', error instanceof Error ? error.message : String(error));
+            this.apiKeys = {
+                prefix: VRF_PREFIX,
+                signKey: Array.from(API_SIGN_KEY, byte => byte.toString(16).padStart(2, '0')).join(''),
+                decryptionKey: Array.from(API_DATA_KEY, byte => byte.toString(16).padStart(2, '0')).join('')
+            };
+        }
+    }
+
     private async ComputeVrf(target: string): Promise<string> {
+        const keys = this.apiKeys;
+        if(!keys) throw new Error('MangaFire API keys are not available');
         const period = Math.floor(Date.now() / 1000 / 600).toString(36);
-        const mac = await SignHMAC(API_SIGN_KEY, GetBytesFromUTF8(`${period}\n${target}`));
-        return `${VRF_PREFIX}.${period}.${GetURLBase64FromBytes(mac).slice(0, 16)}`;
+        const mac = await SignHMAC(GetBytesFromHex(keys.signKey), GetBytesFromUTF8(`${period}\n${target}`));
+        return `${keys.prefix}.${period}.${GetURLBase64FromBytes(mac).slice(0, 16)}`;
     }
 
     private async FetchAPI<T extends JSONElement>(endpoint: string): Promise<T> {
+        await this.FetchAPIKeys();
         const url = new URL(endpoint, this.apiURL);
         const target = `${url.pathname}${url.search}`;
         const vrf = await this.ComputeVrf(target);
@@ -261,7 +362,7 @@ export default class extends DecoratableMangaScraper {
         }
         let text: string;
         if (response.headers.get('x-enc') === '1' && body.length > 12) {
-            const decrypted = new Uint8Array(await DecryptAES(body.subarray(12), API_DATA_KEY, {
+            const decrypted = new Uint8Array(await DecryptAES(body.subarray(12), GetBytesFromHex(this.apiKeys?.decryptionKey ?? ''), {
                 name: 'AES-GCM',
                 iv: body.subarray(0, 12)
             }));
